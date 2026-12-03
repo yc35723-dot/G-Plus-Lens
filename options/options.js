@@ -26,6 +26,7 @@ const shortcutKeys = document.getElementById('shortcut-keys');
 const changeShortcut = document.getElementById('change-shortcut');
 const shortcutHint = document.getElementById('shortcut-hint');
 const shortcutEmpty = document.getElementById('shortcut-empty');
+const githubProjectLinkLabel = document.getElementById('github-project-link-label');
 
 const text = (key, fallback) => chrome.i18n.getMessage(key) || fallback;
 
@@ -99,6 +100,7 @@ function applyStaticText() {
     'optionsShortcutEmpty',
     'No shortcut is assigned. Use “Change in browser” to pick one.',
   );
+  githubProjectLinkLabel.textContent = text('optionsGithubProject', 'GitHub project');
   saved.textContent = text('optionsSaved', 'Saved');
 }
 

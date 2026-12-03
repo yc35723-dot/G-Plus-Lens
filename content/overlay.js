@@ -8,6 +8,8 @@
   const RESIZE_DELAY = 300;
   const rootEl = document.documentElement;
   const allowScroll = Boolean(INIT.scrollDuringSelection);
+  const enablePdfScrollMode = allowScroll && Boolean(INIT.enablePdfScrollMode);
+  const previouslyFocusedElement = document.activeElement;
 
   const host = document.createElement('div');
   host.id = HOST_ID;
@@ -60,6 +62,22 @@
     }
     .close:hover { background: rgba(32, 33, 36, .82); }
     .close svg { display: block; width: 14px; height: 14px; }
+    .pdf-scroll-toggle {
+      position: absolute; left: 12px; top: 12px; display: inline-flex;
+      align-items: center; justify-content: center; box-sizing: border-box;
+      min-height: 32px; padding: 6px 12px; border: 0; border-radius: 18px;
+      background: rgba(32, 33, 36, .82); color: #fff; cursor: pointer;
+      font: inherit; pointer-events: auto;
+    }
+    .pdf-scroll-toggle:hover { background: rgba(32, 33, 36, .96); }
+    .close:focus-visible, .pdf-scroll-toggle:focus-visible {
+      outline: 2px solid #fff; outline-offset: 2px;
+    }
+    :host([data-pdf-scroll-mode]) * { pointer-events: none !important; }
+    :host([data-pdf-scroll-mode]) .close,
+    :host([data-pdf-scroll-mode]) .pdf-scroll-toggle {
+      pointer-events: auto !important;
+    }
     .status {
       position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
       display: none; max-width: min(80vw, 480px); padding: 8px 12px;
@@ -70,6 +88,7 @@
 
   const root = document.createElement('div');
   root.className = 'root';
+  root.tabIndex = -1;
 
   const shot = document.createElement('div');
   shot.className = 'shot';
@@ -105,6 +124,15 @@
   }
   root.appendChild(box);
 
+  const pdfScrollBtn = enablePdfScrollMode ? document.createElement('button') : null;
+  if (pdfScrollBtn) {
+    pdfScrollBtn.className = 'pdf-scroll-toggle';
+    pdfScrollBtn.type = 'button';
+    pdfScrollBtn.textContent = INIT.messages?.pdfScroll || 'Scroll PDF';
+    pdfScrollBtn.title = pdfScrollBtn.textContent;
+    root.appendChild(pdfScrollBtn);
+  }
+
   const closeBtn = document.createElement('button');
   closeBtn.className = 'close';
   closeBtn.type = 'button';
@@ -132,6 +160,7 @@
   let drag = null;
   let resizeTimer = 0;
   let closed = false;
+  let pdfScrollMode = false;
   let captureVisibility = null;
 
   function layout() {
@@ -206,7 +235,10 @@
 
   function onPointerDown(ev) {
     if (ev.button !== 0 || closed) return;
-    if (ev.composedPath().includes(closeBtn)) return;
+    if (
+      ev.composedPath().includes(closeBtn) ||
+      (pdfScrollBtn && ev.composedPath().includes(pdfScrollBtn))
+    ) return;
     ev.preventDefault();
     ev.stopPropagation();
 
@@ -338,6 +370,12 @@
     removeListeners();
     chrome.runtime.onMessage.removeListener(onHostMessage);
     host.remove();
+    if (
+      previouslyFocusedElement?.isConnected &&
+      typeof previouslyFocusedElement.focus === 'function'
+    ) {
+      previouslyFocusedElement.focus({ preventScroll: true });
+    }
     if (notify) {
       chrome.runtime.sendMessage({ type: 'gplens:cancel' }, () => {
         void chrome.runtime.lastError;
@@ -384,6 +422,16 @@
   }
 
   function onWheel(ev) {
+    if (!allowScroll) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      return;
+    }
+
+    clearSelectionForScroll();
+  }
+
+  function onTouchMove(ev) {
     if (allowScroll) {
       clearSelectionForScroll();
       return;
@@ -402,6 +450,29 @@
     if (!rect) return;
     rect = null;
     render();
+  }
+
+  function onPdfScrollClick(ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!pdfScrollBtn || closed) return;
+
+    pdfScrollMode = !pdfScrollMode;
+    if (pdfScrollMode) {
+      clearSelectionForScroll();
+      host.setAttribute('data-pdf-scroll-mode', '');
+      host.style.pointerEvents = 'none';
+      pdfScrollBtn.textContent = INIT.messages?.resumeSelection || 'Resume selection';
+      pdfScrollBtn.title = pdfScrollBtn.textContent;
+      pdfScrollBtn.focus({ preventScroll: true });
+      return;
+    }
+
+    host.removeAttribute('data-pdf-scroll-mode');
+    host.style.removeProperty('pointer-events');
+    pdfScrollBtn.textContent = INIT.messages?.pdfScroll || 'Scroll PDF';
+    pdfScrollBtn.title = pdfScrollBtn.textContent;
+    root.focus({ preventScroll: true });
   }
 
   function onCloseClick(ev) {
@@ -424,8 +495,8 @@
     [root, 'pointermove', onPointerMove, true],
     [root, 'pointerup', onPointerUp, true],
     [root, 'pointercancel', onPointerCancel, true],
-    [root, 'wheel', onWheel, { capture: true, passive: false }],
-    [root, 'touchmove', onWheel, { capture: true, passive: false }],
+    [host, 'wheel', onWheel, { capture: true, passive: false }],
+    [root, 'touchmove', onTouchMove, { capture: true, passive: false }],
     [root, 'contextmenu', (ev) => { ev.preventDefault(); ev.stopPropagation(); }, true],
     [root, 'dragstart', (ev) => ev.preventDefault(), true],
     [closeBtn, 'pointerdown', (ev) => ev.stopPropagation(), true],
@@ -434,6 +505,12 @@
     [window, 'resize', onResize, true],
     [window, 'scroll', onPageScroll, true],
   ];
+  if (pdfScrollBtn) {
+    listeners.push(
+      [pdfScrollBtn, 'pointerdown', (ev) => ev.stopPropagation(), true],
+      [pdfScrollBtn, 'click', onPdfScrollClick, true],
+    );
+  }
 
   function removeListeners() {
     for (const [target, type, fn, opt] of listeners) target.removeEventListener(type, fn, opt);
@@ -444,4 +521,5 @@
   if (img) img.addEventListener('load', layout, { once: true });
   layout();
   if (img?.complete) layout();
+  root.focus({ preventScroll: true });
 })();

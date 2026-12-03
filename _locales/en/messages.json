@@ -27,6 +27,14 @@
     "message": "Unable to capture this area. Try selecting it again.",
     "description": "Error shown on the overlay when the selected area could not be captured."
   },
+  "overlayPdfScroll": {
+    "message": "Scroll PDF",
+    "description": "Button that pauses selection to let the PDF viewer receive scroll input."
+  },
+  "overlayResumeSelection": {
+    "message": "Resume selection",
+    "description": "Button that resumes area selection after scrolling the PDF."
+  },
   "overlayIncognitoUnavailable": {
     "message": "Google Lens could not be opened or the image could not be submitted in incognito. Check G+Lens incognito access and your connection, then try again. Search will not fall back to a normal window.",
     "description": "Error shown when Google Lens cannot be opened or submitted to in an incognito window."
@@ -88,7 +96,7 @@
     "description": "Options checkbox label for scrolling during selection."
   },
   "optionsScrollHint": {
-    "message": "Keep the page dimmed while scrolling; the current view is captured after you select an area.",
+    "message": "On PDF pages, choose “Scroll PDF” to pause selection and use the PDF viewer's wheel, trackpad, or scrollbar. Choose “Resume selection” to continue.",
     "description": "Options checkbox hint for scrolling during selection."
   },
   "optionsIncognitoLabel": {
@@ -130,6 +138,10 @@
   "optionsShortcutEmpty": {
     "message": "No shortcut is assigned. Use “Change in browser” to pick one.",
     "description": "Shown when the shortcut is unassigned."
+  },
+  "optionsGithubProject": {
+    "message": "GitHub project",
+    "description": "Link to the G+Lens GitHub project in the settings page."
   },
   "optionsNotAssigned": {
     "message": "Not assigned",

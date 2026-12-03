@@ -11,6 +11,7 @@ const TYPES = {
   '.png': 'image/png',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.pdf': 'application/pdf',
 };
 
 const server = createServer(async (req, res) => {

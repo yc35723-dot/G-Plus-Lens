@@ -65,8 +65,51 @@ try {
   );
   const page = await CDP.attach(optionsTarget.webSocketDebuggerUrl);
   await page.send('Runtime.enable');
+  await page.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-color-scheme', value: 'light' }],
+  });
   await waitFor(() => page.evaluate(`document.readyState === 'complete'`), { label: 'options ready' });
   await sleep(600);
+
+  const githubLink = await page.evaluate(`(()=>{
+    const link = document.querySelector('#github-project-link');
+    const icon = link?.querySelector('svg');
+    const mark = icon?.querySelector('path');
+    return {
+      href: link?.href === 'https://github.com/yc35723-dot/G-Plus-Lens',
+      opensNewTab: link?.target === '_blank',
+      safeRel: link?.relList.contains('noopener') && link?.relList.contains('noreferrer'),
+      visibleLabel: Boolean(link?.textContent.trim()),
+      decorativeIcon: icon?.getAttribute('aria-hidden') === 'true',
+      iconTracksTextColor: Boolean(mark) && getComputedStyle(mark).fill === getComputedStyle(link).color,
+    };
+  })()`);
+  record(
+    'options: GitHub project link is accessible and points to repository',
+    githubLink.href && githubLink.opensNewTab && githubLink.safeRel &&
+      githubLink.visibleLabel && githubLink.decorativeIcon,
+    JSON.stringify(githubLink),
+  );
+  record(
+    'options: GitHub icon follows light theme text color',
+    githubLink.iconTracksTextColor,
+    String(githubLink.iconTracksTextColor),
+  );
+
+  await page.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-color-scheme', value: 'dark' }],
+  });
+  const darkIconTracksTextColor = await page.evaluate(`(()=>{
+    const link = document.querySelector('#github-project-link');
+    const mark = link?.querySelector('svg path');
+    return Boolean(mark) && getComputedStyle(mark).fill === getComputedStyle(link).color;
+  })()`);
+  record(
+    'options: GitHub icon follows dark theme text color',
+    darkIconTracksTextColor,
+    String(darkIconTracksTextColor),
+  );
+  await page.send('Emulation.setEmulatedMedia', { features: [] });
 
   const initial = await page.evaluate(`JSON.stringify({
     checked: document.getElementById('close-with-popup').checked,

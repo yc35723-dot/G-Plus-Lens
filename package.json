@@ -1,6 +1,6 @@
 {
   "name": "g-plus-lens",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Area-select Google Lens search for non-Chrome Chromium browsers.",
   "type": "module",
@@ -11,6 +11,7 @@
     "test:crop": "node tools/e2e-crop.mjs",
     "test:crop:frozen": "node tools/e2e-crop.mjs --frozen",
     "test:cleanup": "node tools/e2e-cleanup.mjs",
+    "test:escape": "node tools/e2e-escape-pdf.mjs",
     "test:settings": "node tools/e2e-settings.mjs",
     "test:popup-close": "node tools/e2e-popup-close.mjs",
     "test:lens": "node tools/e2e-lens.mjs",

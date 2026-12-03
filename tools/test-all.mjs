@@ -12,6 +12,8 @@ const suites = [
   ['crop @1.5x', ['tools/e2e-crop.mjs', '--scale', '1.5', '--port', String(port)]],
   ['crop frozen', ['tools/e2e-crop.mjs', '--frozen', '--port', String(port)]],
   ['cleanup', ['tools/e2e-cleanup.mjs', '--port', String(port)]],
+  ['escape PDF', ['tools/e2e-escape-pdf.mjs', '--port', String(port)]],
+  ['PDF scroll mode', ['tools/e2e-pdf-scroll-mode.mjs', '--port', String(port)]],
   ['settings', ['tools/e2e-settings.mjs', '--port', String(port)]],
   ['popup close', ['tools/e2e-popup-close.mjs', '--port', String(port)]],
   ['lens upload', ['tools/e2e-lens.mjs', '--port', String(port)]],

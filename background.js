@@ -2,6 +2,7 @@ import { buildUploadUrl, normalizeLang, submitImageForm } from './shared/lens.js
 import { computePopupBounds } from './shared/window.js';
 import { computeCrop } from './shared/geometry.js';
 import { pickLargestImage } from './shared/target.js';
+import { isPdfUrl } from './shared/pdf.js';
 import { readSettings } from './shared/settings.js';
 
 const PENDING_KEY = 'gplens:pending';
@@ -14,7 +15,6 @@ const VIEWER_PATH = 'viewer/viewer.html';
 const HOST_ID = 'gplens-overlay-host';
 const MIN_SELECTION = 12;
 const LENS_PAGE_TIMEOUT = 20000;
-
 const t = (name) => chrome.i18n.getMessage(name) || name;
 
 function rebuildMenus() {
@@ -190,12 +190,13 @@ async function readShot(tabId) {
 async function dropOverlay(tabId) {
   if (!Number.isInteger(tabId)) return;
   const overlays = await readOverlays();
-  if (!overlays[tabId]) return;
-  delete overlays[tabId];
-  if (Object.keys(overlays).length) {
-    await chrome.storage.session.set({ [OVERLAYS_KEY]: overlays });
-  } else {
-    await chrome.storage.session.remove(OVERLAYS_KEY);
+  if (overlays[tabId]) {
+    delete overlays[tabId];
+    if (Object.keys(overlays).length) {
+      await chrome.storage.session.set({ [OVERLAYS_KEY]: overlays });
+    } else {
+      await chrome.storage.session.remove(OVERLAYS_KEY);
+    }
   }
 }
 
@@ -216,9 +217,12 @@ async function startFreeze(tab) {
   const init = {
     shot,
     scrollDuringSelection: settings.scrollDuringSelection,
+    enablePdfScrollMode: settings.scrollDuringSelection && isPdfUrl(tab.url),
     messages: {
       close: t('overlayClose'),
       captureError: t('overlayCaptureError'),
+      pdfScroll: t('overlayPdfScroll'),
+      resumeSelection: t('overlayResumeSelection'),
     },
   };
 
