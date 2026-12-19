@@ -20,7 +20,7 @@ An extension for Brave, Edge, and other Chromium browsers that replicates Google
 | Context Menu | Right-click → Search with G+Lens |
 | Shortcut | `Alt+Shift+S` (Press `Tab` once more to focus directly on the top-right search bar, then start typing to search) |
 
-Once in selection mode, drag to select the area you want to search, and release the mouse button to pop up the search results window.
+Once in selection mode, drag to select the area you want to search, and release the mouse to open the search results window. You can also use the Ask about this page search box in the top-right corner—enter your question and press Enter, and G+Lens will paste a full screenshot of the current viewport along with your input into Google's AI Mode to search for you.
 
 ## Settings
 
