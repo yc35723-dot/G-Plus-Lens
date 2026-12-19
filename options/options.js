@@ -21,6 +21,12 @@ const incognitoToggle = document.getElementById('search-in-incognito');
 const incognitoAccess = document.getElementById('incognito-access');
 const incognitoAccessMessage = document.getElementById('incognito-access-message');
 const incognitoAccessButton = document.getElementById('incognito-access-button');
+const groupPageQuery = document.getElementById('group-page-query');
+const pageQueryLabel = document.getElementById('page-query-label');
+const pageQueryAi = document.getElementById('page-query-ai');
+const pageQueryLens = document.getElementById('page-query-lens');
+const pageQueryMode = document.getElementById('page-query-mode');
+const pageQueryHint = document.getElementById('page-query-hint');
 const groupShortcut = document.getElementById('group-shortcut');
 const shortcutKeys = document.getElementById('shortcut-keys');
 const changeShortcut = document.getElementById('change-shortcut');
@@ -43,6 +49,8 @@ async function init() {
   scrollToggle.addEventListener('change', onScrollToggle);
   incognitoToggle.checked = settings.searchInIncognito;
   incognitoToggle.addEventListener('change', onIncognitoToggle);
+  pageQueryMode.value = settings.pageQueryMode;
+  pageQueryMode.addEventListener('change', onPageQueryModeChange);
 
   changeShortcut.addEventListener('click', () => {
     chrome.tabs.create({ url: SHORTCUTS_PAGE }).catch(() => {});
@@ -90,6 +98,14 @@ function applyStaticText() {
     'optionsIncognitoAccessButton',
     'Open extension settings',
   );
+  groupPageQuery.textContent = text('optionsPageQueryGroup', 'Search method after submitting the page search bar');
+  pageQueryLabel.textContent = text('optionsPageQueryLabel', 'After submitting “Ask about this page”');
+  pageQueryAi.textContent = text('optionsPageQueryAi', 'Google AI Mode (default)');
+  pageQueryLens.textContent = text('optionsPageQueryLens', 'Google Lens (original flow)');
+  pageQueryHint.textContent = text(
+    'optionsPageQueryHint',
+    'Google AI Mode pastes the screenshot into an AI Mode page and asks your question there. Only the search bar is affected; box selection and image search keep using Google Lens. AI Mode always opens in a normal window.',
+  );
   groupShortcut.textContent = text('optionsShortcutGroup', 'Keyboard shortcut');
   changeShortcut.textContent = text('optionsShortcutChange', 'Change in browser');
   shortcutHint.textContent = text(
@@ -124,6 +140,18 @@ async function onIncognitoToggle() {
   );
   if (!savedSetting) return;
   await refreshIncognitoAccess();
+}
+
+async function onPageQueryModeChange() {
+  const previous = pageQueryMode.value === 'ai-mode' ? 'lens' : 'ai-mode';
+  try {
+    const next = await writeSettings({ pageQueryMode: pageQueryMode.value });
+    pageQueryMode.value = next.pageQueryMode;
+    flashSaved();
+  } catch (error) {
+    pageQueryMode.value = previous;
+    showSettingsError(error);
+  }
 }
 
 async function saveSetting(toggle, patch, key) {

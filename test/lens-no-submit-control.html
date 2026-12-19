@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lens results without a submit control</title>
+</head>
+<body>
+  <form action="/lens-no-submit-control.html?submitted=1">
+    <label for="query">Add more to your search</label>
+    <input id="query" name="query" type="text" placeholder="Add more to your search">
+  </form>
+  <script>
+    const form = document.querySelector('form');
+    const query = document.querySelector('#query');
+    query.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      form.dataset.enterPresses = String(Number(form.dataset.enterPresses || 0) + 1);
+      form.dataset.query = query.value;
+    });
+  </script>
+</body>
+</html>

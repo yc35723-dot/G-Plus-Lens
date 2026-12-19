@@ -13,11 +13,19 @@ test('scrolling defaults on and incognito search defaults off', () => {
   assert.equal(DEFAULT_SETTINGS.searchInIncognito, false);
 });
 
+test('page query defaults to Google AI Mode', () => {
+  assert.equal(DEFAULT_SETTINGS.pageQueryMode, 'ai-mode');
+  assert.equal(normalizeSettings(undefined).pageQueryMode, 'ai-mode');
+  assert.equal(normalizeSettings({ pageQueryMode: 'bogus' }).pageQueryMode, 'ai-mode');
+  assert.equal(normalizeSettings({ pageQueryMode: 'lens' }).pageQueryMode, 'lens');
+});
+
 test('legacy settings retain behavior and receive the new defaults', () => {
   assert.deepEqual(normalizeSettings({ closeOverlayWithPopup: false }), {
     closeOverlayWithPopup: false,
     scrollDuringSelection: true,
     searchInIncognito: false,
+    pageQueryMode: 'ai-mode',
   });
 });
 
@@ -27,11 +35,13 @@ test('new settings preserve explicit user choices', () => {
       closeOverlayWithPopup: true,
       scrollDuringSelection: false,
       searchInIncognito: true,
+      pageQueryMode: 'lens',
     }),
     {
       closeOverlayWithPopup: true,
       scrollDuringSelection: false,
       searchInIncognito: true,
+      pageQueryMode: 'lens',
     },
   );
 });
@@ -57,12 +67,14 @@ test('concurrent setting changes preserve both updates', async () => {
     await Promise.all([
       writeSettings({ scrollDuringSelection: false }),
       writeSettings({ searchInIncognito: true }),
+      writeSettings({ pageQueryMode: 'lens' }),
     ]);
 
     assert.deepEqual(normalizeSettings(storage[SETTINGS_KEY]), {
       closeOverlayWithPopup: true,
       scrollDuringSelection: false,
       searchInIncognito: true,
+      pageQueryMode: 'lens',
     });
   } finally {
     delete globalThis.chrome;

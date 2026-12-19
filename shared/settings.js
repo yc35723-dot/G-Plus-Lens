@@ -1,9 +1,12 @@
 export const SETTINGS_KEY = 'gplens:settings';
 
+export const PAGE_QUERY_MODES = Object.freeze(['ai-mode', 'lens']);
+
 export const DEFAULT_SETTINGS = Object.freeze({
   closeOverlayWithPopup: true,
   scrollDuringSelection: true,
   searchInIncognito: false,
+  pageQueryMode: 'ai-mode',
 });
 
 let settingsWriteQueue = Promise.resolve();
@@ -23,6 +26,8 @@ export function normalizeSettings(raw) {
       typeof source.searchInIncognito === 'boolean'
         ? source.searchInIncognito
         : DEFAULT_SETTINGS.searchInIncognito,
+    pageQueryMode:
+      source.pageQueryMode === 'lens' ? 'lens' : DEFAULT_SETTINGS.pageQueryMode,
   };
 }
 

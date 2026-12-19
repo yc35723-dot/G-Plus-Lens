@@ -27,6 +27,26 @@
     "message": "Unable to capture this area. Try selecting it again.",
     "description": "Error shown on the overlay when the selected area could not be captured."
   },
+  "overlayAskPage": {
+    "message": "Ask about this page",
+    "description": "Placeholder and accessible name for the full-page visual search input."
+  },
+  "overlayQueryError": {
+    "message": "Unable to start this page search. Try again.",
+    "description": "Error shown when a full-page visual search cannot be started."
+  },
+  "lensQueryFallback": {
+    "message": "Image search is ready. Enter your question in Google's “Add more to your search” field, then press Enter.",
+    "description": "Manual instructions when the Lens follow-up search field cannot be used."
+  },
+  "lensQuerySubmitFallback": {
+    "message": "Your question is in Google's follow-up field. Press Enter or click the Search button to submit it.",
+    "description": "Manual instructions when no usable follow-up submit button can be found."
+  },
+  "lensQueryDismiss": {
+    "message": "Dismiss",
+    "description": "Button that dismisses the Lens follow-up manual instructions."
+  },
   "overlayPdfScroll": {
     "message": "Scroll PDF",
     "description": "Button that pauses selection to let the PDF viewer receive scroll input."
@@ -122,6 +142,26 @@
   "optionsIncognitoOpenError": {
     "message": "Could not open extension settings. Open the browser extensions page and enable incognito access for G+Lens.",
     "description": "Error shown when extension details could not be opened."
+  },
+  "optionsPageQueryGroup": {
+    "message": "Search method after submitting the page search bar",
+    "description": "Options section heading for how the search bar query is sent."
+  },
+  "optionsPageQueryLabel": {
+    "message": "After submitting “Ask about this page”",
+    "description": "Options dropdown label."
+  },
+  "optionsPageQueryAi": {
+    "message": "Google AI Mode (default)",
+    "description": "Send the search bar query through Google AI Mode."
+  },
+  "optionsPageQueryLens": {
+    "message": "Google Lens (original flow)",
+    "description": "Send the search bar query through the original Google Lens follow-up flow."
+  },
+  "optionsPageQueryHint": {
+    "message": "Google AI Mode pastes the screenshot into an AI Mode page and asks your question there, falling back to Google Lens if that fails. Only the search bar is affected; box selection and image search always use Google Lens. AI Mode always opens in a normal window, regardless of the incognito search toggle.",
+    "description": "Explanation for the page search bar delivery option."
   },
   "optionsShortcutGroup": {
     "message": "Keyboard shortcut",

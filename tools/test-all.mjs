@@ -6,7 +6,7 @@ const root = resolve('.');
 const port = Number(process.env.GPLENS_PORT || 9511);
 
 const suites = [
-  ['unit settings', ['--test', 'test/settings.test.mjs']],
+  ['unit tests', ['--test', 'test/settings.test.mjs', 'test/pdf-url.test.mjs', 'test/lens-query-url.test.mjs', 'test/lens-query-bootstrap.test.mjs']],
   ['crop @1x', ['tools/e2e-crop.mjs', '--scale', '1', '--port', String(port)]],
   ['crop @1.25x', ['tools/e2e-crop.mjs', '--scale', '1.25', '--port', String(port)]],
   ['crop @1.5x', ['tools/e2e-crop.mjs', '--scale', '1.5', '--port', String(port)]],
@@ -16,6 +16,8 @@ const suites = [
   ['PDF scroll mode', ['tools/e2e-pdf-scroll-mode.mjs', '--port', String(port)]],
   ['settings', ['tools/e2e-settings.mjs', '--port', String(port)]],
   ['popup close', ['tools/e2e-popup-close.mjs', '--port', String(port)]],
+  ['page query', ['tools/e2e-page-query.mjs', '--port', String(port)]],
+  ['AI Mode query', ['tools/e2e-ai-query.mjs', '--port', String(port)]],
   ['lens upload', ['tools/e2e-lens.mjs', '--port', String(port)]],
 ];
 
@@ -33,7 +35,7 @@ const summary = [];
 for (const [name, args] of suites) {
   process.stdout.write(`\n=== ${name} ===\n`);
   const { code, out } = await run(args);
-  const pass = code === 0 && (name === 'unit settings' || /"verdict": "PASS"/.test(out));
+  const pass = code === 0 && (name.startsWith('unit') || /"verdict": "PASS"/.test(out));
   summary.push({ name, exit: code, pass });
 }
 

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lens results fixture</title>
+</head>
+<body>
+  <form id="followup">
+    <label for="query">Add more to your search</label>
+    <input id="query" type="text" placeholder="Add more to your search">
+    <button id="submit-followup" type="submit">Search</button>
+  </form>
+  <output id="result"></output>
+  <script>
+    const form = document.getElementById('followup');
+    const submitter = document.getElementById('submit-followup');
+    submitter.addEventListener('click', () => {
+      form.dataset.clicks = String(Number(form.dataset.clicks || 0) + 1);
+    });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (event.submitter !== submitter) return;
+      form.dataset.submits = String(Number(form.dataset.submits || 0) + 1);
+      document.getElementById('result').textContent = document.getElementById('query').value;
+    });
+  </script>
+</body>
+</html>

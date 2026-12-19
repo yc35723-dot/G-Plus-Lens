@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Google 搜尋</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; }
+    #composer { display: block; width: 600px; height: 40px; margin: 16px 0; font-size: 16px; }
+    #attachments img { width: 120px; height: 80px; object-fit: cover; }
+    #send { width: 64px; height: 36px; }
+  </style>
+</head>
+<body>
+  <main id="app"></main>
+  <script>
+    (() => {
+      const scenario = new URLSearchParams(location.search).get('case') || '__AI_SCENARIO__';
+      const stats = (window.__aiFixture = {
+        scenario,
+        pasted: [],
+        enterPresses: 0,
+        buttonClicks: 0,
+        inputs: 0,
+        changes: 0,
+        submitted: null,
+      });
+
+      function submit(value) {
+        const query = String(value || '').trim();
+        if (!query) return;
+        stats.submitted = query;
+        stats.submitSource = 'script';
+        history.replaceState(
+          null,
+          '',
+          '/search?q=' + encodeURIComponent(query) + '&udm=50&aep=11&sei=fixture&vsrid=fixture',
+        );
+        document.title = 'AI 模式對話：' + query;
+      }
+
+      if (scenario === 'verify') {
+        setTimeout(() => {
+          history.replaceState(null, '', '/sorry/index?continue=' + encodeURIComponent('/ai'));
+        }, 300);
+        return;
+      }
+
+      const mount = () => {
+        const app = document.getElementById('app');
+        const attachments = document.createElement('div');
+        attachments.id = 'attachments';
+        const composer = document.createElement('textarea');
+        composer.id = 'composer';
+        composer.setAttribute('placeholder', '提出問題');
+        composer.setAttribute('aria-label', '提出問題');
+        composer.rows = 1;
+        const send = document.createElement('button');
+        send.id = 'send';
+        send.type = 'button';
+        send.setAttribute('aria-label', '傳送');
+        app.append(attachments, composer, send);
+
+        composer.addEventListener('paste', (event) => {
+          const files = Array.from(event.clipboardData?.files || []);
+          stats.pasted.push(files.map((file) => ({
+            name: file.name,
+            type: file.type,
+            size: file.size,
+          })));
+          if (scenario === 'nopaste') return;
+          if (!files.length) return;
+          event.preventDefault();
+          const file = files[0];
+          const image = document.createElement('img');
+          image.src = URL.createObjectURL(file);
+          image.alt = '';
+          attachments.append(image);
+          const note = document.createElement('p');
+          note.textContent = `已將「${file.name}」加入供參考的內容。`;
+          attachments.append(note);
+        });
+
+        composer.addEventListener('input', () => {
+          stats.inputs += 1;
+        });
+        composer.addEventListener('change', () => {
+          stats.changes += 1;
+        });
+
+        composer.addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter') return;
+          stats.enterPresses += 1;
+          if (scenario === 'ok' || scenario === 'slow' || scenario === 'nopaste') {
+            event.preventDefault();
+            submit(composer.value);
+          }
+        });
+
+        send.addEventListener('click', () => {
+          stats.buttonClicks += 1;
+          if (scenario === 'button') submit(composer.value);
+        });
+      };
+
+      if (scenario === 'slow') {
+        setTimeout(mount, 900);
+      } else {
+        mount();
+      }
+    })();
+  </script>
+</body>
+</html>

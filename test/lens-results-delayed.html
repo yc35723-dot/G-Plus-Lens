@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lens results with delayed follow-up field</title>
+</head>
+<body>
+  <form id="followup">
+    <output id="result"></output>
+  </form>
+  <img src="/page-load-blocker.png" alt="">
+  <script>
+    const form = document.getElementById('followup');
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!form.dataset.hydrated) {
+        form.dataset.prematureSubmits =
+          String(Number(form.dataset.prematureSubmits || 0) + 1);
+      }
+    });
+
+    window.insertFollowupField = () => {
+      const label = document.createElement('label');
+      label.htmlFor = 'query';
+      label.textContent = 'Add more to your search';
+      const input = document.createElement('input');
+      input.id = 'query';
+      input.type = 'text';
+      input.placeholder = 'Add more to your search';
+      const submit = document.createElement('button');
+      submit.type = 'submit';
+      submit.textContent = 'Search';
+      submit.addEventListener('click', () => {
+        form.dataset.clicks = String(Number(form.dataset.clicks || 0) + 1);
+      });
+      form.prepend(label, input, submit);
+    };
+
+    window.installHydrationOnLoad = () => {
+      window.addEventListener('load', () => {
+        form.dataset.hydrated = 'true';
+        form.addEventListener('submit', (event) => {
+          event.preventDefault();
+          form.dataset.submits = String(Number(form.dataset.submits || 0) + 1);
+          document.getElementById('result').textContent =
+            document.getElementById('query')?.value || '';
+        });
+      });
+    };
+  </script>
+</body>
+</html>

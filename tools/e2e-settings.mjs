@@ -127,6 +127,37 @@ try {
   record('options: scrolling toggle defaults to checked', initial.scrollChecked === true, String(initial.scrollChecked));
   record('options: incognito toggle defaults to unchecked', initial.incognitoChecked === false, String(initial.incognitoChecked));
   record('options: heading has content', initial.groupText.length > 0, initial.groupText);
+
+  const pageQueryUi = await page.evaluate(`JSON.stringify((()=>{
+    const select = document.getElementById('page-query-mode');
+    const label = document.getElementById('page-query-label');
+    const hint = document.getElementById('page-query-hint');
+    const group = document.getElementById('group-page-query');
+    const options = select ? Array.from(select.options).map((o) => ({ value: o.value, text: o.textContent.trim() })) : [];
+    return {
+      value: select?.value ?? null,
+      options,
+      labelText: label?.textContent.trim() || '',
+      labelled: Boolean(select && label && select.labels && Array.from(select.labels).includes(label)),
+      describedBy: select?.getAttribute('aria-describedby') || '',
+      hintText: hint?.textContent.trim() || '',
+      groupHeading: group?.textContent.trim() || '',
+    };
+  })())`).then(JSON.parse);
+  record(
+    'options: page query select defaults to AI Mode with both choices labelled',
+    pageQueryUi.value === 'ai-mode' &&
+      pageQueryUi.options.length === 2 &&
+      pageQueryUi.options[0].value === 'ai-mode' &&
+      pageQueryUi.options[1].value === 'lens' &&
+      pageQueryUi.options.every((o) => o.text.length > 0) &&
+      pageQueryUi.labelText.length > 0 &&
+      pageQueryUi.labelled &&
+      pageQueryUi.describedBy === 'page-query-hint' &&
+      pageQueryUi.hintText.length > 0 &&
+      pageQueryUi.groupHeading.length > 0,
+    JSON.stringify(pageQueryUi),
+  );
   record('options: shortcut rendered as kbd elements', initial.shortcutKbds.length >= 3, JSON.stringify(initial.shortcutKbds));
 
   const tokens = (value) =>
@@ -238,6 +269,44 @@ try {
     `document.getElementById('incognito-access').hidden`,
   );
   record('options: disabling incognito search hides permission guidance', promptHidden, String(promptHidden));
+
+  await page.evaluate(`(async()=>{
+    const select = document.getElementById('page-query-mode');
+    select.value = 'lens';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 300));
+  })()`);
+  const afterLens = await worker.evaluate(`(async()=>{
+    const stored = await chrome.storage.local.get('gplens:settings');
+    return JSON.stringify(stored['gplens:settings'] ?? null);
+  })()`).then(JSON.parse);
+  record(
+    'storage: choosing Google Lens persists without disturbing other settings',
+    afterLens?.pageQueryMode === 'lens' &&
+      afterLens?.scrollDuringSelection === true &&
+      afterLens?.searchInIncognito === false &&
+      afterLens?.closeOverlayWithPopup === false,
+    JSON.stringify(afterLens),
+  );
+  record(
+    'options: changing page query mode shows saved indicator',
+    (await page.evaluate(`document.getElementById('saved').classList.contains('show')`)) === true,
+  );
+  await page.send('Page.reload', { ignoreCache: true });
+  await sleep(1200);
+  const pageQueryAfterReload = await page.evaluate(`document.getElementById('page-query-mode').value`);
+  record('options: chosen page query mode survives reload', pageQueryAfterReload === 'lens', String(pageQueryAfterReload));
+  await page.evaluate(`(async()=>{
+    const select = document.getElementById('page-query-mode');
+    select.value = 'ai-mode';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 300));
+  })()`);
+  const pageQueryBack = await worker.evaluate(`(async()=>{
+    const stored = await chrome.storage.local.get('gplens:settings');
+    return stored['gplens:settings']?.pageQueryMode ?? null;
+  })()`);
+  record('storage: switching back to AI Mode persists', pageQueryBack === 'ai-mode', String(pageQueryBack));
 
   await page.evaluate(`(async()=>{
     const box = document.getElementById('close-with-popup');

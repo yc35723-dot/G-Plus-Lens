@@ -3,19 +3,52 @@ import { computePopupBounds } from './shared/window.js';
 import { computeCrop } from './shared/geometry.js';
 import { pickLargestImage } from './shared/target.js';
 import { isPdfUrl } from './shared/pdf.js';
+import { googleFollowupMode, isGoogleAiModePage } from './shared/lens-query-url.js';
 import { readSettings } from './shared/settings.js';
 
 const PENDING_KEY = 'gplens:pending';
 const OVERLAYS_KEY = 'gplens:overlays';
 const LEGACY_SHOTS_KEY = 'gplens:shots';
 const POPUP_KEY = 'gplens:popup';
+const FOLLOWUP_KEY = 'gplens:followup';
+const AI_KEY = 'gplens:ai';
 const MENU_PAGE = 'gplens-page';
 const MENU_IMAGE = 'gplens-image';
 const VIEWER_PATH = 'viewer/viewer.html';
+const AI_MODE_PATH = 'https://www.google.com/ai';
+const AI_QUERY_FILE_NAME = 'screenshot.png';
 const HOST_ID = 'gplens-overlay-host';
 const MIN_SELECTION = 12;
 const LENS_PAGE_TIMEOUT = 20000;
+const FOLLOWUP_JOB_TIMEOUT = 60000;
+const AI_JOB_TIMEOUT = 60000;
+const AI_COMPOSER_TIMEOUT = 20000;
+const AI_PASTE_TIMEOUT = 5000;
+const AI_TYPE_SETTLE = 300;
+const AI_SUBMIT_TIMEOUT = 30000;
+// The AI Mode composer is rendered in a fresh document for each URL Google navigates through
+// (/ai → /search?udm=50&aep=…&sei=… and then the result page). Each document used to paste the
+// same screenshot again; Google then reports duplicate uploads. Only the first document pastes:
+// the attachment survives the in-app navigations, later documents only type and submit.
+const AI_MAX_PASTES = 1;
+const followupClaims = new Set();
+let popupStateQueue = Promise.resolve();
+let aiJobQueue = Promise.resolve();
 const t = (name) => chrome.i18n.getMessage(name) || name;
+
+async function withPopupStateLock(callback) {
+  const previous = popupStateQueue;
+  let release;
+  popupStateQueue = new Promise((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  try {
+    return await callback();
+  } finally {
+    release();
+  }
+}
 
 function rebuildMenus() {
   chrome.contextMenus.removeAll(() => {
@@ -74,6 +107,103 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   if (!msg) return false;
 
+  if (msg.type === 'gplens:followup-ready') {
+    const tabId = sender.tab?.id;
+    if (!Number.isInteger(tabId) || sender.frameId !== 0) {
+      respond({ config: null });
+      return false;
+    }
+    handleFollowupReady(tabId, sender.url || sender.tab.url).then(
+      (result) => respond(result),
+      (error) => {
+        console.error('Unable to provide the early Google Lens page query:', error);
+        respond({ config: null, error: 'Unable to retrieve the page query.' });
+      },
+    );
+    return true;
+  }
+
+  if (msg.type === 'gplens:ai-claim') {
+    const tabId = sender.tab?.id;
+    if (!Number.isInteger(tabId) || sender.frameId !== 0 || typeof msg.requestId !== 'string') {
+      respond({ status: 'missing' });
+      return false;
+    }
+    claimAiPaste(tabId, msg.requestId).then(
+      (status) => respond({ status }),
+      (error) => {
+        console.error('Unable to claim the G+Lens AI Mode screenshot slot:', error);
+        respond({ status: 'missing' });
+      },
+    );
+    return true;
+  }
+
+  if (msg.type === 'gplens:ai-release') {
+    const tabId = sender.tab?.id;
+    if (!Number.isInteger(tabId) || sender.frameId !== 0 || typeof msg.requestId !== 'string') {
+      respond({ ok: false });
+      return false;
+    }
+    releaseAiPaste(tabId, msg.requestId).then(
+      (released) => respond({ ok: true, released }),
+      (error) => {
+        console.error('Unable to release the G+Lens AI Mode screenshot slot:', error);
+        respond({ ok: false });
+      },
+    );
+    return true;
+  }
+
+  if (msg.type === 'gplens:ai-submitted') {
+    const tabId = sender.tab?.id;
+    if (!Number.isInteger(tabId) || sender.frameId !== 0 || typeof msg.requestId !== 'string') {
+      respond({ ok: false });
+      return false;
+    }
+    markAiJobSubmitted(tabId, msg.requestId).then(
+      (marked) => respond({ ok: true, marked }),
+      (error) => {
+        console.error('Unable to record the G+Lens AI Mode submission:', error);
+        respond({ ok: false });
+      },
+    );
+    return true;
+  }
+
+  if (msg.type === 'gplens:ai-done') {
+    const tabId = sender.tab?.id;
+    if (!Number.isInteger(tabId) || sender.frameId !== 0 || typeof msg.requestId !== 'string') {
+      respond({ ok: false });
+      return false;
+    }
+    removeAiJobIfMatches(tabId, msg.requestId).then(
+      (removed) => respond({ ok: true, removed }),
+      (error) => {
+        console.error('Unable to clear the G+Lens AI Mode query state:', error);
+        respond({ ok: false });
+      },
+    );
+    return true;
+  }
+
+  if (msg.type === 'gplens:ai-fallback') {
+    const tabId = sender.tab?.id;
+    if (!Number.isInteger(tabId) || sender.frameId !== 0 || typeof msg.requestId !== 'string') {
+      respond({ ok: false });
+      return false;
+    }
+    const reason = typeof msg.reason === 'string' && msg.reason ? msg.reason : 'client-failed';
+    fallbackAiToLens(tabId, msg.requestId, reason).then(
+      (fellBack) => respond({ ok: true, fellBack }),
+      (error) => {
+        console.error('Unable to fall back from AI Mode to Google Lens:', error);
+        respond({ ok: false });
+      },
+    );
+    return true;
+  }
+
   if (msg.type === 'gplens:selection' && msg.rect && msg.basis) {
     const tab = sender.tab;
     finishSelection(tab, msg).then(
@@ -81,6 +211,17 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
       (error) => {
         console.error('Unable to finish G+Lens selection:', error);
         respond({ ok: false, error: t('overlayCaptureError') });
+      },
+    );
+    return true;
+  }
+
+  if (msg.type === 'gplens:page-query' && typeof msg.query === 'string') {
+    finishPageQuery(sender.tab, msg.query).then(
+      (result) => respond(result),
+      (error) => {
+        console.error('Unable to search the current page with G+Lens:', error);
+        respond({ ok: false, error: t('overlayQueryError') });
       },
     );
     return true;
@@ -99,34 +240,52 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  removeFollowupJob(tabId).catch((error) => console.error('Unable to clear G+Lens query state:', error));
+  removeAiJob(tabId).catch((error) => console.error('Unable to clear G+Lens AI Mode query state:', error));
   dropOverlay(tabId).catch((error) => console.error('Unable to clear G+Lens overlay state:', error));
 });
 
-chrome.windows.onRemoved.addListener(async (windowId) => {
-  let isPopup = false;
-  try {
-    const stored = await chrome.storage.session.get([PENDING_KEY, POPUP_KEY]);
-    const popup = stored[POPUP_KEY];
-    isPopup = popup?.windowId === windowId;
-    if (isPopup) {
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (changeInfo.status !== 'complete') return;
+  handleFollowupResult(tabId, changeInfo.url || tab.url).catch((error) => {
+    console.error('Unable to add the page query to Google Lens results:', error);
+  });
+});
+
+chrome.windows.onRemoved.addListener((windowId) => {
+  withPopupStateLock(async () => {
+    try {
+      const stored = await chrome.storage.session.get([PENDING_KEY, POPUP_KEY]);
+      const popup = stored[POPUP_KEY];
+      if (popup?.windowId !== windowId) return false;
       const keys = [POPUP_KEY];
-      if (!popup.requestId || stored[PENDING_KEY]?.requestId === popup.requestId) {
-        keys.push(PENDING_KEY);
-      }
+      const pending = stored[PENDING_KEY];
+      const pendingMatchesPopup = popup.requestId
+        ? pending?.requestId === popup.requestId
+        : !pending?.requestId;
+      if (!popup.incognito && pendingMatchesPopup) keys.push(PENDING_KEY);
       await chrome.storage.session.remove(keys);
+      try {
+        await removeAiJobsForWindow(windowId);
+      } catch (error) {
+        console.error('Unable to clear closed G+Lens AI Mode state:', error);
+      }
+      return true;
+    } catch {
+      /* session storage resets when the worker restarts */
+      return false;
     }
-  } catch {
-    /* session storage resets when the worker restarts */
-  }
-  if (!isPopup) return;
-  let closeOverlays = true;
-  try {
-    closeOverlays = await shouldCloseOverlays();
-  } catch (error) {
-    console.error('Unable to read overlay close setting:', error);
-  }
-  if (!closeOverlays) return;
-  await closeAllOverlays().catch((error) => console.error('Unable to close G+Lens overlays:', error));
+  }).then(async (isPopup) => {
+    if (!isPopup) return;
+    let closeOverlays = true;
+    try {
+      closeOverlays = await shouldCloseOverlays();
+    } catch (error) {
+      console.error('Unable to read overlay close setting:', error);
+    }
+    if (!closeOverlays) return;
+    await closeAllOverlays().catch((error) => console.error('Unable to close G+Lens overlays:', error));
+  }).catch((error) => console.error('Unable to clear closed G+Lens popup state:', error));
 });
 
 async function shouldCloseOverlays() {
@@ -200,6 +359,57 @@ async function dropOverlay(tabId) {
   }
 }
 
+async function readFollowupJobs() {
+  const stored = await chrome.storage.session.get(FOLLOWUP_KEY);
+  const jobs = stored[FOLLOWUP_KEY];
+  return jobs && typeof jobs === 'object' ? jobs : {};
+}
+
+async function saveFollowupJob(tabId, query) {
+  if (!Number.isInteger(tabId)) return;
+  const jobs = await readFollowupJobs();
+  const value = typeof query === 'string' ? query.trim() : '';
+  if (value) {
+    jobs[tabId] = {
+      query: value,
+      requestId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+      expiresAt: Date.now() + FOLLOWUP_JOB_TIMEOUT,
+    };
+  } else {
+    delete jobs[tabId];
+  }
+  if (Object.keys(jobs).length) {
+    await chrome.storage.session.set({ [FOLLOWUP_KEY]: jobs });
+  } else {
+    await chrome.storage.session.remove(FOLLOWUP_KEY);
+  }
+}
+
+async function removeFollowupJob(tabId) {
+  if (!Number.isInteger(tabId)) return;
+  const jobs = await readFollowupJobs();
+  if (!jobs[tabId]) return;
+  delete jobs[tabId];
+  if (Object.keys(jobs).length) {
+    await chrome.storage.session.set({ [FOLLOWUP_KEY]: jobs });
+  } else {
+    await chrome.storage.session.remove(FOLLOWUP_KEY);
+  }
+}
+
+async function takeFollowupJob(tabId) {
+  const jobs = await readFollowupJobs();
+  const job = jobs[tabId];
+  if (!job) return null;
+  delete jobs[tabId];
+  if (Object.keys(jobs).length) {
+    await chrome.storage.session.set({ [FOLLOWUP_KEY]: jobs });
+  } else {
+    await chrome.storage.session.remove(FOLLOWUP_KEY);
+  }
+  return job.expiresAt > Date.now() ? job : null;
+}
+
 async function startFreeze(tab) {
   if (!tab || tab.id == null || !isScriptable(tab.url)) return;
   if (await hasOverlay(tab.id)) return;
@@ -221,6 +431,8 @@ async function startFreeze(tab) {
     messages: {
       close: t('overlayClose'),
       captureError: t('overlayCaptureError'),
+      askPage: t('overlayAskPage'),
+      queryError: t('overlayQueryError'),
       pdfScroll: t('overlayPdfScroll'),
       resumeSelection: t('overlayResumeSelection'),
     },
@@ -289,6 +501,24 @@ async function finishSelection(tab, selection) {
   const dataUrl = await cropShot(source, selection.rect, selection.basis.w, selection.basis.h);
   if (!dataUrl) throw new Error('Unable to crop selected area');
   const opened = await openViewer(dataUrl);
+  return opened
+    ? { ok: true }
+    : { ok: false, error: t('overlayIncognitoUnavailable') };
+}
+
+async function finishPageQuery(tab, rawQuery) {
+  if (!Number.isInteger(tab?.id)) throw new Error('Page query came from an invalid tab');
+  const query = rawQuery.trim();
+  if (!query) return { ok: false, error: t('overlayQueryError') };
+  const settings = await readSettings();
+  const screenshot = await captureCurrentView(tab);
+  if (settings.pageQueryMode === 'ai-mode') {
+    const opened = await openAiQueryPopup(screenshot, query);
+    return opened
+      ? { ok: true }
+      : { ok: false, error: t('overlayQueryError') };
+  }
+  const opened = await openViewer(screenshot, query);
   return opened
     ? { ok: true }
     : { ok: false, error: t('overlayIncognitoUnavailable') };
@@ -446,6 +676,355 @@ function waitForGoogleSearchPage(tabId) {
   });
 }
 
+function buildFollowupConfig(job, mode) {
+  return {
+    query: job.query,
+    requestId: job.requestId,
+    allowSearch: mode === 'search',
+    fallbackMessage: t('lensQueryFallback'),
+    submitFallbackMessage: t('lensQuerySubmitFallback'),
+    dismissLabel: t('lensQueryDismiss'),
+  };
+}
+
+async function claimFollowupJob(tabId, url, callback) {
+  if (followupClaims.has(tabId)) return null;
+  const mode = googleFollowupMode(url);
+  if (!mode) return null;
+  followupClaims.add(tabId);
+  try {
+    const job = await takeFollowupJob(tabId);
+    if (!job) return null;
+    return await callback(buildFollowupConfig(job, mode));
+  } finally {
+    followupClaims.delete(tabId);
+  }
+}
+
+function buildAiConfig(job) {
+  return {
+    mode: 'ai',
+    query: job.query,
+    dataUrl: job.dataUrl,
+    requestId: job.requestId,
+    submitted: Boolean(job.submitted),
+    fileName: AI_QUERY_FILE_NAME,
+    composerTimeoutMs: AI_COMPOSER_TIMEOUT,
+    pasteTimeoutMs: AI_PASTE_TIMEOUT,
+    typeSettleMs: AI_TYPE_SETTLE,
+    submitTimeoutMs: AI_SUBMIT_TIMEOUT,
+  };
+}
+
+async function withAiJobLock(callback) {
+  const previous = aiJobQueue;
+  let release;
+  aiJobQueue = new Promise((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  try {
+    return await callback();
+  } finally {
+    release();
+  }
+}
+
+async function readAiJobs() {
+  const stored = await chrome.storage.session.get(AI_KEY);
+  const jobs = stored[AI_KEY];
+  return jobs && typeof jobs === 'object' ? { ...jobs } : {};
+}
+
+async function saveAiJob(tabId, job) {
+  if (!Number.isInteger(tabId)) return;
+  await withAiJobLock(async () => {
+    const jobs = await readAiJobs();
+    jobs[tabId] = job;
+    await chrome.storage.session.set({ [AI_KEY]: jobs });
+  });
+}
+
+async function writeAiJobs(jobs) {
+  if (Object.keys(jobs).length) {
+    await chrome.storage.session.set({ [AI_KEY]: jobs });
+  } else {
+    await chrome.storage.session.remove(AI_KEY);
+  }
+}
+
+async function peekAiJob(tabId) {
+  if (!Number.isInteger(tabId)) return null;
+  const job = (await readAiJobs())[tabId];
+  if (!job) return null;
+  if (!(job.expiresAt > Date.now())) {
+    await removeAiJob(tabId);
+    return null;
+  }
+  return job;
+}
+
+async function removeAiJob(tabId) {
+  if (!Number.isInteger(tabId)) return false;
+  return withAiJobLock(async () => {
+    const jobs = await readAiJobs();
+    if (!jobs[tabId]) return false;
+    delete jobs[tabId];
+    await writeAiJobs(jobs);
+    return true;
+  });
+}
+
+async function removeAiJobIfMatches(tabId, requestId) {
+  if (!Number.isInteger(tabId) || typeof requestId !== 'string') return false;
+  return withAiJobLock(async () => {
+    const jobs = await readAiJobs();
+    if (!jobs[tabId] || jobs[tabId].requestId !== requestId) return false;
+    delete jobs[tabId];
+    await writeAiJobs(jobs);
+    return true;
+  });
+}
+
+async function removeAiJobsForWindow(windowId) {
+  if (!Number.isInteger(windowId)) return 0;
+  return withAiJobLock(async () => {
+    const jobs = await readAiJobs();
+    let removed = 0;
+    for (const [key, job] of Object.entries(jobs)) {
+      if (job?.windowId !== windowId) continue;
+      delete jobs[key];
+      removed += 1;
+    }
+    if (removed) await writeAiJobs(jobs);
+    return removed;
+  });
+}
+
+async function takeAiJob(tabId, requestId) {
+  if (!Number.isInteger(tabId) || typeof requestId !== 'string') return null;
+  return withAiJobLock(async () => {
+    const jobs = await readAiJobs();
+    const job = jobs[tabId];
+    if (!job || job.requestId !== requestId) return null;
+    delete jobs[tabId];
+    await writeAiJobs(jobs);
+    return job.expiresAt > Date.now() ? job : null;
+  });
+}
+
+// AI Mode renders the composer in a fresh document on every URL it moves through
+// (/ai → /search?udm=50&aep=…&sei=… → the result page). Every one of those documents used to
+// paste the same screenshot, and Google rejects the duplicates ("部分檔案無法上傳，因為一次只能上傳 10 個附件").
+// Only the first document per request may paste; later documents only type and submit.
+async function claimAiPaste(tabId, requestId) {
+  if (!Number.isInteger(tabId) || typeof requestId !== 'string') return 'missing';
+  return withAiJobLock(async () => {
+    const jobs = await readAiJobs();
+    const job = jobs[tabId];
+    if (!job || job.requestId !== requestId) return 'missing';
+    if (job.submitted) return 'already';
+    const used = Number(job.pastes) || 0;
+    if (used >= AI_MAX_PASTES) return 'already';
+    jobs[tabId] = { ...job, pastes: used + 1 };
+    await writeAiJobs(jobs);
+    return 'granted';
+  });
+}
+
+// Records that the question was sent. AI Mode then opens a NEW document for the result page;
+// that document must not paste the screenshot or type the question again. A fresh user request
+// replaces the whole job, so "submitted" never leaks into the next question.
+async function markAiJobSubmitted(tabId, requestId) {
+  if (!Number.isInteger(tabId) || typeof requestId !== 'string') return false;
+  return withAiJobLock(async () => {
+    const jobs = await readAiJobs();
+    const job = jobs[tabId];
+    if (!job || job.requestId !== requestId) return false;
+    if (job.submitted) return false;
+    jobs[tabId] = { ...job, submitted: true, submittedAt: Date.now() };
+    await writeAiJobs(jobs);
+    return true;
+  });
+}
+
+async function releaseAiPaste(tabId, requestId) {
+  if (!Number.isInteger(tabId) || typeof requestId !== 'string') return false;
+  return withAiJobLock(async () => {
+    const jobs = await readAiJobs();
+    const job = jobs[tabId];
+    if (!job || job.requestId !== requestId) return false;
+    const used = Number(job.pastes) || 0;
+    if (used <= 0) return false;
+    jobs[tabId] = { ...job, pastes: used - 1 };
+    await writeAiJobs(jobs);
+    return true;
+  });
+}
+
+async function fallbackAiToLens(tabId, requestId, reason) {
+  const job = await takeAiJob(tabId, requestId);
+  if (!job) return false;
+  const settings = await readSettings();
+  const popup = (await chrome.storage.session.get(POPUP_KEY))[POPUP_KEY];
+  console.warn(`Google AI Mode failed (${reason}); falling back to Google Lens.`);
+  let opened = false;
+  try {
+    opened = await openViewer(job.dataUrl, job.query);
+  } catch (error) {
+    console.error('Unable to open the Google Lens fallback window:', error);
+  }
+  if (opened && settings.searchInIncognito && Number.isInteger(job.windowId) &&
+      popup?.windowId === job.windowId && popup?.incognito !== true) {
+    try {
+      await chrome.windows.remove(job.windowId);
+    } catch (error) {
+      console.warn('Unable to close the failed AI Mode window after opening incognito Lens:', error);
+    }
+  }
+  return true;
+}
+
+async function handleFollowupReady(tabId, url) {
+  const aiJob = await peekAiJob(tabId);
+  if (aiJob) {
+    if (isGoogleAiModePage(url)) return { config: buildAiConfig(aiJob) };
+    await fallbackAiToLens(tabId, aiJob.requestId, 'unexpected-page');
+    return { config: null };
+  }
+  const config = await claimFollowupJob(tabId, url, (value) => value);
+  return { config };
+}
+
+async function handleFollowupResult(tabId, url) {
+  const aiJob = await peekAiJob(tabId);
+  if (aiJob) {
+    if (isGoogleAiModePage(url)) return;
+    if (url && !/^(about:blank|chrome:\/\/newtab\/?)/.test(url)) {
+      await fallbackAiToLens(tabId, aiJob.requestId, 'unexpected-page');
+    }
+    return;
+  }
+  await claimFollowupJob(tabId, url, async (config) => {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (value) => { globalThis.__GPLENS_PAGE_QUERY__ = value; },
+      args: [config],
+    });
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ['content/lens-query.js'],
+    });
+  });
+}
+
+async function openAiQueryPopup(dataUrl, query) {
+  if (!dataUrl) return false;
+  return withPopupStateLock(async () => {
+    const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    const lang = normalizeLang(chrome.i18n.getUILanguage());
+    const targetUrl = new URL(AI_MODE_PATH);
+    targetUrl.searchParams.set('hl', lang);
+
+    let windowId = null;
+    let tabId = null;
+    let reused = false;
+    try {
+      const stored = await chrome.storage.session.get(POPUP_KEY);
+      const existing = stored[POPUP_KEY];
+      if (existing?.windowId != null) {
+        const current = await chrome.windows.get(existing.windowId);
+        if (!current.incognito) {
+          const tabs = await chrome.tabs.query({ windowId: existing.windowId });
+          if (Number.isInteger(tabs[0]?.id)) {
+            windowId = existing.windowId;
+            tabId = tabs[0].id;
+            reused = true;
+          }
+        }
+        // An open AI Mode window that already serves another request replaces its job below;
+        // clear the old one first so no stale job can be claimed later.
+        if (reused) await removeAiJobsForWindow(windowId);
+      }
+    } catch (error) {
+      console.warn('Unable to reuse the existing G+Lens window for AI Mode:', error);
+    }
+
+    if (!reused) {
+      let focused = null;
+      try {
+        focused = await chrome.windows.getLastFocused();
+      } catch (error) {
+        console.error('Unable to read focused window bounds:', error);
+      }
+      const bounds = computePopupBounds(focused);
+      const createData = {
+        url: 'about:blank',
+        type: 'popup',
+        focused: true,
+        left: bounds.left,
+        top: bounds.top,
+        width: bounds.width,
+        height: bounds.height,
+        incognito: false,
+      };
+      let win;
+      try {
+        win = await chrome.windows.create(createData);
+      } catch (error) {
+        console.warn('Unable to use calculated G+Lens window bounds; using browser placement:', error);
+        const { left, top, ...browserPlacedData } = createData;
+        try {
+          win = await chrome.windows.create(browserPlacedData);
+        } catch (createError) {
+          console.error('Unable to create the Google AI Mode window:', createError);
+          return false;
+        }
+      }
+      if (!Number.isInteger(win?.id)) {
+        console.error('Browser did not create the Google AI Mode window');
+        return false;
+      }
+      windowId = win.id;
+      try {
+        const [tab] = await chrome.tabs.query({ windowId });
+        tabId = tab?.id;
+      } catch (error) {
+        console.error('Unable to find the Google AI Mode tab:', error);
+      }
+      if (!Number.isInteger(tabId)) {
+        await chrome.windows.remove(windowId).catch(() => {});
+        return false;
+      }
+    }
+
+    try {
+      await saveAiJob(tabId, {
+        requestId,
+        query,
+        dataUrl,
+        lang,
+        windowId,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + AI_JOB_TIMEOUT,
+      });
+      await chrome.tabs.update(tabId, { url: targetUrl.href });
+      if (reused) await chrome.windows.update(windowId, { focused: true });
+      await chrome.storage.session.set({
+        [POPUP_KEY]: { windowId, incognito: false, requestId },
+      });
+      // The popup may have been showing a Lens viewer a moment ago; that pending
+      // request no longer matches the popup, so drop it instead of leaving a stale screenshot.
+      await chrome.storage.session.remove(PENDING_KEY);
+      return true;
+    } catch (error) {
+      console.error('Unable to open Google AI Mode for the page query:', error);
+      await removeAiJobIfMatches(tabId, requestId).catch(() => {});
+      return false;
+    }
+  });
+}
+
 async function closeIncognitoWindow(windowId) {
   if (!Number.isInteger(windowId)) return;
   try {
@@ -463,7 +1042,7 @@ async function closeIncognitoWindow(windowId) {
   }
 }
 
-async function openIncognitoLens(dataUrl) {
+async function openIncognitoLens(dataUrl, pageQuery = '') {
   if (!(await isIncognitoAccessAllowed())) {
     await guideIncognitoAccess();
     return false;
@@ -556,6 +1135,7 @@ async function openIncognitoLens(dataUrl) {
   });
 
   try {
+    await saveFollowupJob(tabId, pageQuery);
     await chrome.tabs.update(tabId, { url: lensUrl.href });
     await waitForGoogleSearchPage(tabId);
     await chrome.scripting.executeScript({
@@ -566,72 +1146,88 @@ async function openIncognitoLens(dataUrl) {
     return true;
   } catch (error) {
     console.error('Unable to submit the selected image to Google Lens in incognito:', error);
+    await removeFollowupJob(tabId);
     await closeIncognitoWindow(windowId);
     return false;
   }
 }
 
-async function openViewer(dataUrl) {
+async function openViewer(dataUrl, pageQuery = '') {
   if (!dataUrl) return false;
 
   const settings = await readSettings();
-  if (settings.searchInIncognito) return openIncognitoLens(dataUrl);
+  if (settings.searchInIncognito) return openIncognitoLens(dataUrl, pageQuery);
 
-  await chrome.storage.session.set({
-    [PENDING_KEY]: {
-      dataUrl,
-      lang: normalizeLang(chrome.i18n.getUILanguage()),
-      createdAt: Date.now(),
-    },
-  });
+  return withPopupStateLock(async () => {
+    const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    await chrome.storage.session.set({
+      [PENDING_KEY]: {
+        requestId,
+        dataUrl,
+        lang: normalizeLang(chrome.i18n.getUILanguage()),
+        createdAt: Date.now(),
+        ...(pageQuery ? { query: pageQuery } : {}),
+      },
+    });
 
-  const viewerUrl = chrome.runtime.getURL(VIEWER_PATH);
-  try {
-    const stored = await chrome.storage.session.get(POPUP_KEY);
-    const existing = stored[POPUP_KEY];
-    if (existing?.windowId != null) {
-      const current = await chrome.windows.get(existing.windowId);
-      if (!current.incognito) {
-        const tabs = await chrome.tabs.query({ windowId: existing.windowId });
-        if (tabs.length) {
-          await chrome.tabs.update(tabs[0].id, { url: `${viewerUrl}?r=${Date.now()}` });
-          await chrome.windows.update(existing.windowId, { focused: true });
-          return true;
+    const viewerUrl = chrome.runtime.getURL(VIEWER_PATH);
+    try {
+      const stored = await chrome.storage.session.get(POPUP_KEY);
+      const existing = stored[POPUP_KEY];
+      if (existing?.windowId != null) {
+        const current = await chrome.windows.get(existing.windowId);
+        if (!current.incognito) {
+          const tabs = await chrome.tabs.query({ windowId: existing.windowId });
+          if (tabs.length) {
+            await saveFollowupJob(tabs[0].id, pageQuery);
+            await chrome.tabs.update(tabs[0].id, { url: `${viewerUrl}?r=${Date.now()}` });
+            await chrome.windows.update(existing.windowId, { focused: true });
+            await chrome.storage.session.set({
+              [POPUP_KEY]: { windowId: existing.windowId, incognito: false, requestId },
+            });
+            return true;
+          }
         }
       }
+    } catch (error) {
+      console.warn('Unable to reuse the existing G+Lens result window:', error);
     }
-  } catch (error) {
-    console.warn('Unable to reuse the existing G+Lens result window:', error);
-  }
 
-  let focused = null;
-  try {
-    focused = await chrome.windows.getLastFocused();
-  } catch (error) {
-    console.error('Unable to read focused window bounds:', error);
-  }
-  const bounds = computePopupBounds(focused);
-  const createData = {
-    url: viewerUrl,
-    type: 'popup',
-    focused: true,
-    left: bounds.left,
-    top: bounds.top,
-    width: bounds.width,
-    height: bounds.height,
-    incognito: false,
-  };
-  let win;
-  try {
-    win = await chrome.windows.create(createData);
-  } catch (error) {
-    console.warn('Unable to use calculated G+Lens window bounds; using browser placement:', error);
-    const { left, top, ...browserPlacedData } = createData;
-    win = await chrome.windows.create(browserPlacedData);
-  }
-  if (!Number.isInteger(win?.id)) throw new Error('Browser did not create the result window');
-  await chrome.storage.session.set({
-    [POPUP_KEY]: { windowId: win.id, incognito: false },
+    let focused = null;
+    try {
+      focused = await chrome.windows.getLastFocused();
+    } catch (error) {
+      console.error('Unable to read focused window bounds:', error);
+    }
+    const bounds = computePopupBounds(focused);
+    const createData = {
+      url: viewerUrl,
+      type: 'popup',
+      focused: true,
+      left: bounds.left,
+      top: bounds.top,
+      width: bounds.width,
+      height: bounds.height,
+      incognito: false,
+    };
+    let win;
+    try {
+      win = await chrome.windows.create(createData);
+    } catch (error) {
+      console.warn('Unable to use calculated G+Lens window bounds; using browser placement:', error);
+      const { left, top, ...browserPlacedData } = createData;
+      win = await chrome.windows.create(browserPlacedData);
+    }
+    if (!Number.isInteger(win?.id)) throw new Error('Browser did not create the result window');
+    const [viewerTab] = await chrome.tabs.query({ windowId: win.id });
+    if (!Number.isInteger(viewerTab?.id)) {
+      await chrome.windows.remove(win.id).catch(() => {});
+      throw new Error('Browser did not create the result tab');
+    }
+    await saveFollowupJob(viewerTab.id, pageQuery);
+    await chrome.storage.session.set({
+      [POPUP_KEY]: { windowId: win.id, incognito: false, requestId },
+    });
+    return true;
   });
-  return true;
 }

@@ -54,7 +54,7 @@
     .handle[data-d="sw"] { left: -6px; bottom: -6px; cursor: nesw-resize; }
     .handle[data-d="se"] { right: -6px; bottom: -6px; cursor: nwse-resize; }
     .close {
-      position: absolute; width: 28px; height: 28px;
+      width: 32px; height: 32px;
       padding: 0; margin: 0; border: 0; border-radius: 50%;
       background: rgba(32, 33, 36, .62); color: #fff; cursor: pointer;
       display: flex; align-items: center; justify-content: center;
@@ -62,6 +62,30 @@
     }
     .close:hover { background: rgba(32, 33, 36, .82); }
     .close svg { display: block; width: 14px; height: 14px; }
+    .toolbar {
+      position: absolute; top: 12px; right: 12px; display: flex;
+      align-items: center; gap: 8px; z-index: 1;
+    }
+    .page-query {
+      box-sizing: border-box; display: flex; align-items: center;
+      width: min(320px, calc(100vw - 64px)); height: 36px;
+      padding: 0 12px; border: 1px solid rgba(60, 64, 67, .22);
+      border-radius: 20px; background: #fff; color: #202124;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, .24);
+      pointer-events: auto;
+    }
+    .page-query.is-hidden { display: none; }
+    .page-query svg { flex: 0 0 auto; width: 18px; height: 18px; color: #5f6368; }
+    .page-query input {
+      box-sizing: border-box; width: 100%; min-width: 0; height: 100%;
+      padding: 0 8px; border: 0; outline: 0; background: transparent;
+      color: inherit; font: inherit; user-select: text;
+    }
+    .page-query:focus-within { border-color: #1a73e8; }
+    .page-query:focus-within input:focus-visible { outline: none; }
+    .page-query:focus-within:has(input:focus-visible) {
+      outline: 2px solid #1a73e8; outline-offset: 2px;
+    }
     .pdf-scroll-toggle {
       position: absolute; left: 12px; top: 12px; display: inline-flex;
       align-items: center; justify-content: center; box-sizing: border-box;
@@ -140,7 +164,26 @@
   closeBtn.setAttribute('aria-label', INIT.messages?.close || 'Close');
   closeBtn.innerHTML =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg>';
-  root.appendChild(closeBtn);
+
+  const toolbar = document.createElement('div');
+  toolbar.className = 'toolbar';
+  const queryForm = document.createElement('form');
+  queryForm.className = 'page-query';
+  queryForm.setAttribute('role', 'search');
+  const queryIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  queryIcon.setAttribute('viewBox', '0 0 24 24');
+  queryIcon.setAttribute('aria-hidden', 'true');
+  queryIcon.innerHTML =
+    '<circle cx="10.8" cy="10.8" r="6.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 5 5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/>';
+  const queryInput = document.createElement('input');
+  queryInput.type = 'search';
+  queryInput.name = 'page-question';
+  queryInput.autocomplete = 'off';
+  queryInput.placeholder = INIT.messages?.askPage || 'Ask about this page';
+  queryInput.setAttribute('aria-label', queryInput.placeholder);
+  queryForm.append(queryIcon, queryInput);
+  toolbar.append(queryForm, closeBtn);
+  root.appendChild(toolbar);
 
   const status = document.createElement('div');
   status.className = 'status';
@@ -192,12 +235,11 @@
   function render() {
     const w = clip.w;
     const h = clip.h;
+    queryForm.classList.toggle('is-hidden', Boolean(drag));
     if (!rect) {
       box.style.display = 'none';
       shades[0].style.cssText = `left:0;top:0;width:${w}px;height:${h}px;`;
       for (let i = 1; i < 4; i += 1) shades[i].style.cssText = 'left:0;top:0;width:0;height:0;';
-      closeBtn.style.left = `${w - 40}px`;
-      closeBtn.style.top = '12px';
       return;
     }
     const x = Math.round(rect.x);
@@ -212,8 +254,6 @@
 
     box.style.cssText = `display:block;left:${x}px;top:${y}px;width:${rw}px;height:${rh}px;`;
 
-    closeBtn.style.left = `${Math.max(0, Math.min(w - 36, x + rw - 28))}px`;
-    closeBtn.style.top = `${Math.max(8, y - 40)}px`;
   }
 
   function clampPoint(x, y) {
@@ -237,6 +277,7 @@
     if (ev.button !== 0 || closed) return;
     if (
       ev.composedPath().includes(closeBtn) ||
+      ev.composedPath().includes(queryForm) ||
       (pdfScrollBtn && ev.composedPath().includes(pdfScrollBtn))
     ) return;
     ev.preventDefault();
@@ -309,6 +350,7 @@
     ev.preventDefault();
     const mode = drag.mode;
     drag = null;
+    render();
 
     try {
       root.releasePointerCapture(ev.pointerId);
@@ -358,6 +400,22 @@
       if (error || !response?.ok) {
         status.textContent =
           response?.error || INIT.messages?.captureError || 'Unable to capture this area.';
+        status.style.display = 'block';
+      }
+    });
+  }
+
+  function onPageQuerySubmit(ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const query = queryInput.value.trim();
+    if (closed || !query) return;
+
+    chrome.runtime.sendMessage({ type: 'gplens:page-query', query }, (response) => {
+      const error = chrome.runtime.lastError;
+      if (error || !response?.ok) {
+        status.textContent =
+          response?.error || INIT.messages?.queryError || 'Unable to start this page search.';
         status.style.display = 'block';
       }
     });
@@ -415,6 +473,7 @@
       finish(true);
       return;
     }
+    if (queryInput.matches(':focus')) return;
     if (scrollKeys.has(ev.key) && !allowScroll) {
       ev.preventDefault();
       ev.stopPropagation();
@@ -499,6 +558,9 @@
     [root, 'touchmove', onTouchMove, { capture: true, passive: false }],
     [root, 'contextmenu', (ev) => { ev.preventDefault(); ev.stopPropagation(); }, true],
     [root, 'dragstart', (ev) => ev.preventDefault(), true],
+    [queryForm, 'pointerdown', (ev) => ev.stopPropagation(), true],
+    [queryForm, 'click', (ev) => ev.stopPropagation(), true],
+    [queryForm, 'submit', onPageQuerySubmit, true],
     [closeBtn, 'pointerdown', (ev) => ev.stopPropagation(), true],
     [closeBtn, 'click', onCloseClick, true],
     [window, 'keydown', onKeyDown, true],

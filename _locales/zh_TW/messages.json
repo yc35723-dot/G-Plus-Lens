@@ -27,6 +27,26 @@
     "message": "無法擷取此範圍，請重新框選一次。",
     "description": "無法擷取選取範圍時在遮罩上顯示的錯誤。"
   },
+  "overlayAskPage": {
+    "message": "詢問此網頁內容",
+    "description": "整個可視畫面搜尋欄位的提示文字與無障礙名稱。"
+  },
+  "overlayQueryError": {
+    "message": "無法開始本頁搜尋，請再試一次。",
+    "description": "無法開始整個可視畫面搜尋時顯示的錯誤。"
+  },
+  "lensQueryFallback": {
+    "message": "圖片搜尋結果已載入。請在 Google 的「加入更多搜尋字詞」欄位輸入問題並按 Enter。",
+    "description": "無法使用 Lens 追問欄位時顯示的手動操作指引。"
+  },
+  "lensQuerySubmitFallback": {
+    "message": "問題已填入 Google 的追問欄位。請按 Enter 或點擊搜尋按鈕送出。",
+    "description": "找不到可安全點擊的提交按鈕時顯示的手動操作指引。"
+  },
+  "lensQueryDismiss": {
+    "message": "關閉提示",
+    "description": "關閉 Lens 追問手動操作指引的按鈕。"
+  },
   "overlayPdfScroll": {
     "message": "捲動 PDF",
     "description": "暫停框選，讓 PDF 閱讀器接收捲動操作的按鈕。"
@@ -122,6 +142,26 @@
   "optionsIncognitoOpenError": {
     "message": "無法開啟擴充功能設定。請前往瀏覽器擴充功能頁面，允許 G+Lens 在無痕模式中使用。",
     "description": "無法開啟擴充功能詳細資料頁時顯示的錯誤。"
+  },
+  "optionsPageQueryGroup": {
+    "message": "搜尋列送出後的搜尋方式",
+    "description": "設定頁中搜尋列送出流程的區塊標題。"
+  },
+  "optionsPageQueryLabel": {
+    "message": "詢問此網頁內容送出後",
+    "description": "設定頁下拉選單標籤。"
+  },
+  "optionsPageQueryAi": {
+    "message": "Google AI 模式（預設）",
+    "description": "搜尋列送出後使用 Google AI 模式。"
+  },
+  "optionsPageQueryLens": {
+    "message": "Google 智慧鏡頭（原有流程）",
+    "description": "搜尋列送出後使用原本的 Google 智慧鏡頭流程。"
+  },
+  "optionsPageQueryHint": {
+    "message": "Google AI 模式會把截圖貼到 AI 模式頁面並在該頁送出你的問題；失敗時自動改用 Google 智慧鏡頭。此選項只影響右上角的搜尋列，框選搜尋與右鍵圖片搜尋一律維持智慧鏡頭。AI 模式一律使用一般視窗，不受無痕搜尋開關影響。",
+    "description": "搜尋列送出流程選項的說明。"
   },
   "optionsShortcutGroup": {
     "message": "鍵盤快速鍵",
