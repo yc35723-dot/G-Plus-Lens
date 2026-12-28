@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>G+Lens</title>
+  <link rel="stylesheet" href="quick-search.css">
+</head>
+<body>
+  <main class="page">
+    <header class="page-head">
+      <h1 id="page-title"></h1>
+      <p id="page-status" class="status" role="status" aria-live="polite"></p>
+    </header>
+
+    <section class="sheet" aria-labelledby="page-title">
+      <div class="sheet-head">
+        <span id="col-name" class="col-name"></span>
+        <span id="col-prompt" class="col-prompt"></span>
+        <button id="restore-defaults" class="pill restore" type="button">
+          <svg class="pill-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+            <path d="M19.6 4.3v4.4h-4.4" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span id="restore-label"></span>
+        </button>
+      </div>
+
+      <div id="list" class="list" role="list"></div>
+      <p id="empty" class="empty" hidden></p>
+
+      <div class="list-foot">
+        <button id="add-item" class="pill add" type="button"><span id="add-label"></span></button>
+      </div>
+    </section>
+  </main>
+
+  <div id="scrim" class="scrim" hidden>
+    <div id="dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+      <div class="dialog-top">
+        <button id="dialog-cancel" class="link-btn dialog-cancel" type="button"></button>
+        <button id="dialog-done" class="link-btn dialog-done" type="button"></button>
+      </div>
+      <h2 id="dialog-title" class="visually-hidden"></h2>
+
+      <form id="dialog-form" class="dialog-form" novalidate>
+        <div class="field">
+          <label id="name-label" class="field-label" for="qs-name"></label>
+          <div class="control control-name">
+            <input id="qs-name" name="name" type="text" autocomplete="off" maxlength="24" aria-describedby="name-error">
+            <span id="name-error" class="field-error" role="alert" hidden></span>
+          </div>
+        </div>
+
+        <div class="field field-prompt">
+          <label id="prompt-label" class="field-label" for="qs-prompt"></label>
+          <div class="control control-prompt">
+            <textarea id="qs-prompt" name="prompt" rows="1" maxlength="4000" spellcheck="false" aria-describedby="prompt-error"></textarea>
+            <span id="prompt-error" class="field-error" role="alert" hidden></span>
+          </div>
+        </div>
+
+        <p id="dialog-error" class="dialog-error" role="alert" hidden></p>
+
+        <div class="checks">
+          <label class="check" for="qs-link">
+            <input id="qs-link" type="checkbox">
+            <span id="link-label" class="check-text"></span>
+          </label>
+          <label class="check" for="qs-no-shot">
+            <input id="qs-no-shot" type="checkbox">
+            <span id="noscreenshot-label" class="check-text"></span>
+          </label>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="quick-search.js"></script>
+</body>
+</html>

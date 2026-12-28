@@ -235,7 +235,10 @@
 
   function startAiQuery(config) {
     if (!config || typeof config.query !== 'string' || !config.query.trim()) return;
-    if (typeof config.dataUrl !== 'string' || !config.dataUrl) return;
+    const hasScreenshot =
+      config.hasScreenshot === true ||
+      (typeof config.dataUrl === 'string' && config.dataUrl.length > 0);
+    if (hasScreenshot && (typeof config.dataUrl !== 'string' || !config.dataUrl)) return;
 
     const root = document.documentElement;
     if (!root) {
@@ -659,8 +662,10 @@
       if (isResultPage()) return void succeed();
       proceeding = true;
       const baseline = String(location.href);
+      // Without a screenshot there is nothing to paste: skip the paste claim, the
+      // ClipboardEvent and the attachment wait entirely and go straight to typing.
       Promise.resolve()
-        .then(() => attachScreenshot(composer))
+        .then(() => (hasScreenshot ? attachScreenshot(composer) : 'attached'))
         .catch((error) => {
           console.error('Unable to paste the screenshot into Google AI Mode:', error);
           return 'failed';

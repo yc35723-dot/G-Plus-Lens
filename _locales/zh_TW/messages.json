@@ -194,5 +194,153 @@
   "optionsSettingsError": {
     "message": "無法讀取或儲存設定。",
     "description": "無法讀取或儲存擴充功能設定時顯示的錯誤。"
+  },
+  "optionsQuickSearchGroup": {
+    "message": "快捷搜尋",
+    "description": "設定頁中快捷搜尋區塊的標題。"
+  },
+  "optionsQuickSearchHint": {
+    "message": "在框選工具列放上常用的提示詞按鈕。可編輯名稱、提示詞、排序，並選擇是否附上頁面連結或截圖。",
+    "description": "設定頁快捷搜尋區塊的說明。"
+  },
+  "optionsQuickSearchEdit": {
+    "message": "編輯快捷搜尋",
+    "description": "開啟快捷搜尋編輯頁的按鈕。"
+  },
+  "quickSearchDocumentTitle": {
+    "message": "快捷搜尋設定",
+    "description": "快捷搜尋編輯頁的分頁標題。"
+  },
+  "quickSearchTitle": {
+    "message": "快捷搜尋設定",
+    "description": "快捷搜尋編輯頁主標題。"
+  },
+  "quickSearchColumnName": {
+    "message": "名稱",
+    "description": "快捷搜尋清單的名稱欄標題。"
+  },
+  "quickSearchColumnPrompt": {
+    "message": "提示詞",
+    "description": "快捷搜尋清單的提示詞欄標題。"
+  },
+  "quickSearchRestoreDefaults": {
+    "message": "還原預設",
+    "description": "還原預設快捷搜尋的按鈕。"
+  },
+  "quickSearchRestoreDefaultsAria": {
+    "message": "還原預設快捷搜尋",
+    "description": "還原預設按鈕的無障礙名稱。"
+  },
+  "quickSearchDefaultTag": {
+    "message": "（預設）",
+    "description": "內建快捷搜尋名稱後的標記。"
+  },
+  "quickSearchEdit": {
+    "message": "編輯",
+    "description": "編輯單一快捷搜尋的連結。"
+  },
+  "quickSearchEditAria": {
+    "message": "編輯快捷搜尋",
+    "description": "編輯連結的無障礙名稱前置文字，後接快捷搜尋名稱。"
+  },
+  "quickSearchRemove": {
+    "message": "移除",
+    "description": "移除單一快捷搜尋的按鈕。"
+  },
+  "quickSearchRemoveAria": {
+    "message": "移除快捷搜尋",
+    "description": "移除按鈕的無障礙名稱前置文字，後接快捷搜尋名稱。"
+  },
+  "quickSearchDragAria": {
+    "message": "拖曳排序快捷搜尋",
+    "description": "拖曳把手的無障礙名稱前置文字，後接快捷搜尋名稱。"
+  },
+  "quickSearchAdd": {
+    "message": "+ 新增",
+    "description": "新增快捷搜尋的按鈕。"
+  },
+  "quickSearchCancel": {
+    "message": "取消",
+    "description": "取消編輯快捷搜尋的按鈕。"
+  },
+  "quickSearchDone": {
+    "message": "完成",
+    "description": "儲存快捷搜尋編輯的按鈕。"
+  },
+  "quickSearchName": {
+    "message": "名稱",
+    "description": "編輯表單的名稱欄位標籤。"
+  },
+  "quickSearchPrompt": {
+    "message": "提示詞",
+    "description": "編輯表單的提示詞欄位標籤。"
+  },
+  "quickSearchAttachLink": {
+    "message": "附上當前頁面連結",
+    "description": "在提示詞前附上目前頁面網址的核取方塊。"
+  },
+  "quickSearchNoScreenshot": {
+    "message": "不附上截圖",
+    "description": "不截圖、直接送出提示詞的核取方塊。"
+  },
+  "quickSearchDialogEdit": {
+    "message": "編輯快捷搜尋",
+    "description": "編輯既有快捷搜尋的對話框無障礙名稱。"
+  },
+  "quickSearchDialogAdd": {
+    "message": "新增快捷搜尋",
+    "description": "新增快捷搜尋的對話框無障礙名稱。"
+  },
+  "quickSearchNameRequired": {
+    "message": "請輸入名稱。",
+    "description": "名稱空白時的驗證訊息。"
+  },
+  "quickSearchNameTooLong": {
+    "message": "名稱最多 24 個字。",
+    "description": "名稱超過長度上限時的驗證訊息。"
+  },
+  "quickSearchPromptRequired": {
+    "message": "請輸入提示詞。",
+    "description": "提示詞空白時的驗證訊息。"
+  },
+  "quickSearchPromptTooLong": {
+    "message": "提示詞最多 4000 個字。",
+    "description": "提示詞超過長度上限時的驗證訊息。"
+  },
+  "quickSearchSaveError": {
+    "message": "無法儲存快捷搜尋，請再試一次。",
+    "description": "寫入快捷搜尋失敗時顯示的錯誤。"
+  },
+  "quickSearchLoadError": {
+    "message": "無法讀取快捷搜尋設定。",
+    "description": "讀取快捷搜尋失敗時顯示的錯誤。"
+  },
+  "quickSearchEmpty": {
+    "message": "目前沒有快捷搜尋。按「新增」建立項目，或按「還原預設」恢復預設按鈕。",
+    "description": "快捷搜尋清單為空時顯示的說明。"
+  },
+  "quickSearchBusy": {
+    "message": "正在儲存…",
+    "description": "快捷搜尋正在寫入儲存空間時的狀態。"
+  },
+  "overlayQuickSearchEditor": {
+    "message": "編輯快捷搜尋",
+    "description": "框選遮罩上鉛筆按鈕的無障礙名稱與提示。"
+  },
+  "overlayQuickSearchCancel": {
+    "message": "取消快捷搜尋",
+    "description": "取消武裝快捷搜尋的左上角 × 按鈕無障礙名稱。"
+  },
+  "overlayQuickSearchMissing": {
+    "message": "找不到這個快捷搜尋，可能已被移除或變更，請再試一次。",
+    "description": "快捷搜尋按鈕對應的項目已不存在時顯示的錯誤。"
+  },
+  "overlayQuickSearchBusy": {
+    "message": "正在送出快捷搜尋…",
+    "description": "不附截圖的快捷搜尋送出期間的狀態文字。"
+  },
+  "overlayQuickSearchEnterHint": {
+    "message": "Enter:整頁",
+    "description": "快捷搜尋武裝時，上方按鈕旁提示按 Enter 可直接將整個可視網頁畫面送到 Google AI 模式。"
   }
 }

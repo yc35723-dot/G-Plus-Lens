@@ -194,5 +194,153 @@
   "optionsSettingsError": {
     "message": "Could not load or save settings.",
     "description": "Error shown when extension settings cannot be read or saved."
+  },
+  "optionsQuickSearchGroup": {
+    "message": "Quick searches",
+    "description": "Options section heading for quick searches."
+  },
+  "optionsQuickSearchHint": {
+    "message": "Put your frequently used prompts on the selection toolbar. Edit names, prompts and order, and choose whether to attach the page link or omit the screenshot.",
+    "description": "Options hint for quick searches."
+  },
+  "optionsQuickSearchEdit": {
+    "message": "Edit quick searches",
+    "description": "Button that opens the quick search editor."
+  },
+  "quickSearchDocumentTitle": {
+    "message": "Quick search settings",
+    "description": "Tab title of the quick search editor."
+  },
+  "quickSearchTitle": {
+    "message": "Quick search settings",
+    "description": "Main heading of the quick search editor."
+  },
+  "quickSearchColumnName": {
+    "message": "Name",
+    "description": "Name column heading in the quick search list."
+  },
+  "quickSearchColumnPrompt": {
+    "message": "Prompt",
+    "description": "Prompt column heading in the quick search list."
+  },
+  "quickSearchRestoreDefaults": {
+    "message": "Restore defaults",
+    "description": "Button that restores the default quick searches."
+  },
+  "quickSearchRestoreDefaultsAria": {
+    "message": "Restore default quick searches",
+    "description": "Accessible name of the restore defaults button."
+  },
+  "quickSearchDefaultTag": {
+    "message": "(Default)",
+    "description": "Tag shown after a built-in quick search name."
+  },
+  "quickSearchEdit": {
+    "message": "Edit",
+    "description": "Link that edits one quick search."
+  },
+  "quickSearchEditAria": {
+    "message": "Edit quick search",
+    "description": "Prefix of the edit link accessible name, followed by the quick search name."
+  },
+  "quickSearchRemove": {
+    "message": "Remove",
+    "description": "Button that removes one quick search."
+  },
+  "quickSearchRemoveAria": {
+    "message": "Remove quick search",
+    "description": "Prefix of the remove button accessible name, followed by the quick search name."
+  },
+  "quickSearchDragAria": {
+    "message": "Reorder quick search",
+    "description": "Prefix of the drag handle accessible name, followed by the quick search name."
+  },
+  "quickSearchAdd": {
+    "message": "+ Add",
+    "description": "Button that adds a new quick search."
+  },
+  "quickSearchCancel": {
+    "message": "Cancel",
+    "description": "Button that cancels editing a quick search."
+  },
+  "quickSearchDone": {
+    "message": "Done",
+    "description": "Button that saves the quick search being edited."
+  },
+  "quickSearchName": {
+    "message": "Name",
+    "description": "Label of the name field in the edit dialog."
+  },
+  "quickSearchPrompt": {
+    "message": "Prompt",
+    "description": "Label of the prompt field in the edit dialog."
+  },
+  "quickSearchAttachLink": {
+    "message": "Include the current page link",
+    "description": "Checkbox that puts the current page URL on the first line of the prompt."
+  },
+  "quickSearchNoScreenshot": {
+    "message": "Don't include a screenshot",
+    "description": "Checkbox that sends the prompt directly without capturing a screenshot."
+  },
+  "quickSearchDialogEdit": {
+    "message": "Edit quick search",
+    "description": "Accessible name of the dialog when editing an existing quick search."
+  },
+  "quickSearchDialogAdd": {
+    "message": "Add quick search",
+    "description": "Accessible name of the dialog when adding a new quick search."
+  },
+  "quickSearchNameRequired": {
+    "message": "Enter a name.",
+    "description": "Validation message when the name is blank."
+  },
+  "quickSearchNameTooLong": {
+    "message": "The name can be at most 24 characters.",
+    "description": "Validation message when the name is too long."
+  },
+  "quickSearchPromptRequired": {
+    "message": "Enter a prompt.",
+    "description": "Validation message when the prompt is blank."
+  },
+  "quickSearchPromptTooLong": {
+    "message": "The prompt can be at most 4000 characters.",
+    "description": "Validation message when the prompt is too long."
+  },
+  "quickSearchSaveError": {
+    "message": "Could not save quick searches. Try again.",
+    "description": "Error shown when saving quick searches fails."
+  },
+  "quickSearchLoadError": {
+    "message": "Could not load quick search settings.",
+    "description": "Error shown when quick searches cannot be read."
+  },
+  "quickSearchEmpty": {
+    "message": "No quick searches yet. Choose “Add” to create one, or “Restore defaults” to bring the default buttons back.",
+    "description": "Shown when the quick search list is empty."
+  },
+  "quickSearchBusy": {
+    "message": "Saving…",
+    "description": "Status while quick searches are being written to storage."
+  },
+  "overlayQuickSearchEditor": {
+    "message": "Edit quick searches",
+    "description": "Accessible name and tooltip of the pencil button on the selection overlay."
+  },
+  "overlayQuickSearchCancel": {
+    "message": "Cancel quick search",
+    "description": "Accessible name of the × button that cancels an armed quick search."
+  },
+  "overlayQuickSearchMissing": {
+    "message": "That quick search could not be found. It may have been removed or changed. Try again.",
+    "description": "Error shown when a quick search button no longer matches a saved item."
+  },
+  "overlayQuickSearchBusy": {
+    "message": "Starting quick search…",
+    "description": "Status text while a no-screenshot quick search is being sent."
+  },
+  "overlayQuickSearchEnterHint": {
+    "message": "Enter: full page",
+    "description": "Small hint beside the armed quick search button explaining that Enter sends the whole visible page to Google AI Mode."
   }
 }

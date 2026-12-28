@@ -7,7 +7,7 @@
   "scripts": {
     "serve": "node tools/serve.mjs test 8471",
     "test": "node tools/test-all.mjs",
-    "test:unit": "node --test test/settings.test.mjs test/pdf-url.test.mjs test/lens-query-url.test.mjs test/lens-query-bootstrap.test.mjs",
+    "test:unit": "node --test test/settings.test.mjs test/pdf-url.test.mjs test/lens-query-url.test.mjs test/lens-query-bootstrap.test.mjs test/quick-search.test.mjs",
     "test:crop": "node tools/e2e-crop.mjs",
     "test:crop:frozen": "node tools/e2e-crop.mjs --frozen",
     "test:cleanup": "node tools/e2e-cleanup.mjs",
@@ -16,6 +16,7 @@
     "test:popup-close": "node tools/e2e-popup-close.mjs",
     "test:page-query": "node tools/e2e-page-query.mjs",
     "test:lens": "node tools/e2e-lens.mjs",
+    "test:quick-search": "node tools/e2e-quick-search.mjs",
     "icons": "python tools/make_icons.py"
   },
   "engines": {

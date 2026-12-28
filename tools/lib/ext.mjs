@@ -2,13 +2,14 @@ import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const INCLUDE = [
+export const INCLUDE = [
   'manifest.json',
   'background.js',
   'shared',
   'content',
   'viewer',
   'options',
+  'quick-search',
   'icons',
   '_locales',
 ];

@@ -5,6 +5,7 @@ import { pickLargestImage } from './shared/target.js';
 import { isPdfUrl } from './shared/pdf.js';
 import { googleFollowupMode, isGoogleAiModePage } from './shared/lens-query-url.js';
 import { readSettings } from './shared/settings.js';
+import { readQuickSearches, buildQuickPrompt, QUICK_SEARCH_KEY } from './shared/quick-search.js';
 
 const PENDING_KEY = 'gplens:pending';
 const OVERLAYS_KEY = 'gplens:overlays';
@@ -15,6 +16,7 @@ const AI_KEY = 'gplens:ai';
 const MENU_PAGE = 'gplens-page';
 const MENU_IMAGE = 'gplens-image';
 const VIEWER_PATH = 'viewer/viewer.html';
+const QUICK_EDITOR_PATH = 'quick-search/quick-search.html';
 const AI_MODE_PATH = 'https://www.google.com/ai';
 const AI_QUERY_FILE_NAME = 'screenshot.png';
 const HOST_ID = 'gplens-overlay-host';
@@ -35,6 +37,16 @@ const followupClaims = new Set();
 let popupStateQueue = Promise.resolve();
 let aiJobQueue = Promise.resolve();
 const t = (name) => chrome.i18n.getMessage(name) || name;
+
+function userError(message) {
+  const error = new Error(message);
+  error.userMessage = message;
+  return error;
+}
+
+function resultError(error, fallbackKey) {
+  return error?.userMessage || t(fallbackKey);
+}
 
 async function withPopupStateLock(callback) {
   const previous = popupStateQueue;
@@ -199,6 +211,63 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
       (error) => {
         console.error('Unable to fall back from AI Mode to Google Lens:', error);
         respond({ ok: false });
+      },
+    );
+    return true;
+  }
+
+  if (msg.type === 'gplens:quick-search-list') {
+    if (!Number.isInteger(sender.tab?.id) || sender.frameId !== 0) {
+      respond({ items: [] });
+      return false;
+    }
+    readQuickSearches(chrome.i18n.getUILanguage()).then(
+      (items) => {
+        const list = items.map(({ id, name, noScreenshot, attachPageLink }) => ({
+          id,
+          name,
+          noScreenshot,
+          attachPageLink,
+        }));
+        chrome.tabs.sendMessage(sender.tab.id, { type: 'gplens:quick-search-list', items: list }).catch(() => {});
+        respond({ items: list });
+      },
+      (error) => {
+        console.error('Unable to reload G+Lens quick searches:', error);
+        respond({ items: [] });
+      },
+    );
+    return true;
+  }
+
+  if (msg.type === 'gplens:open-quick-search-editor') {
+    if (!Number.isInteger(sender.tab?.id) || sender.frameId !== 0) {
+      respond({ ok: false });
+      return false;
+    }
+    chrome.tabs.create({ url: chrome.runtime.getURL(QUICK_EDITOR_PATH) }).then(
+      () => respond({ ok: true }),
+      (error) => {
+        console.error('Unable to open quick search settings:', error);
+        respond({ ok: false });
+      },
+    );
+    return true;
+  }
+
+  if (msg.type === 'gplens:quick-search') {
+    const tabId = sender.tab?.id;
+    if (!Number.isInteger(tabId) || sender.frameId !== 0 || typeof msg.quickId !== 'string') {
+      respond({ ok: false, error: t('overlayQuickSearchMissing') });
+      return false;
+    }
+    finishQuickSearch(sender.tab, msg, sender).then(
+      (result) => respond(result),
+      (error) => {
+        console.error('Unable to finish G+Lens quick search:', error);
+        const needsCapture = typeof msg.direct !== 'boolean' || !msg.direct;
+        const key = needsCapture && !msg.scrollDuringSelection ? 'overlayCaptureError' : 'overlayQueryError';
+        respond({ ok: false, error: resultError(error, key) });
       },
     );
     return true;
@@ -424,10 +493,16 @@ async function startFreeze(tab) {
 
   await saveOverlay(tab.id, shot);
 
+  const quickSearches = (await readQuickSearches(chrome.i18n.getUILanguage())).map(
+    ({ id, name, noScreenshot, attachPageLink }) => ({ id, name, noScreenshot, attachPageLink }),
+  );
+
   const init = {
     shot,
     scrollDuringSelection: settings.scrollDuringSelection,
     enablePdfScrollMode: settings.scrollDuringSelection && isPdfUrl(tab.url),
+    quickSearches,
+    quickSearchKey: QUICK_SEARCH_KEY,
     messages: {
       close: t('overlayClose'),
       captureError: t('overlayCaptureError'),
@@ -435,6 +510,11 @@ async function startFreeze(tab) {
       queryError: t('overlayQueryError'),
       pdfScroll: t('overlayPdfScroll'),
       resumeSelection: t('overlayResumeSelection'),
+      quickEditor: t('overlayQuickSearchEditor'),
+      quickCancel: t('overlayQuickSearchCancel'),
+      quickMissing: t('overlayQuickSearchMissing'),
+      quickBusy: t('overlayQuickSearchBusy'),
+      quickEnter: t('overlayQuickSearchEnterHint'),
     },
   };
 
@@ -504,6 +584,71 @@ async function finishSelection(tab, selection) {
   return opened
     ? { ok: true }
     : { ok: false, error: t('overlayIncognitoUnavailable') };
+}
+
+async function finishQuickSearch(tab, msg, sender) {
+  const tabId = tab?.id;
+  if (!Number.isInteger(tabId)) throw new Error('Quick search came from an invalid tab');
+  const item = (await readQuickSearches(chrome.i18n.getUILanguage())).find(
+    (entry) => entry.id === msg.quickId,
+  );
+  if (!item) return { ok: false, error: t('overlayQuickSearchMissing') };
+
+  const pageUrl = tab.url || sender?.url || '';
+  const prompt = buildQuickPrompt(item, pageUrl);
+  if (!prompt) return { ok: false, error: t('overlayQuickSearchMissing') };
+
+  const fullPage = msg.fullPage === true;
+  if (item.noScreenshot) {
+    // Enter: full page only applies to screenshot quick searches. A stale armed
+    // state must not silently turn into a text-only request.
+    if (fullPage) return { ok: false, error: t('overlayQuickSearchMissing') };
+    const opened = await openAiQueryPopup(null, prompt);
+    return opened
+      ? { ok: true }
+      : { ok: false, error: t('overlayQueryError') };
+  }
+
+  if (fullPage) {
+    let dataUrl = null;
+    try {
+      dataUrl = await captureCurrentView(tab);
+    } catch (error) {
+      console.error('Unable to capture the G+Lens quick search page:', error);
+      return { ok: false, error: t('overlayCaptureError') };
+    }
+    const opened = await openAiQueryPopup(dataUrl, prompt);
+    return opened
+      ? { ok: true }
+      : { ok: false, error: t('overlayQueryError') };
+  }
+
+  const rect = msg.rect;
+  const basis = msg.basis;
+  const validRect =
+    rect && typeof rect === 'object' &&
+    ['x', 'y', 'w', 'h'].every((key) => Number.isFinite(rect[key]));
+  const validBasis = basis && Number.isFinite(basis.w) && Number.isFinite(basis.h);
+  if (!validRect || !validBasis) {
+    return { ok: false, error: t('overlayCaptureError') };
+  }
+
+  let dataUrl = null;
+  try {
+    const source = msg.scrollDuringSelection
+      ? await captureCurrentView(tab)
+      : (await readShot(tabId)) || (await captureShot(tab));
+    if (!source) throw new Error('Screenshot capture returned no image');
+    dataUrl = await cropShot(source, rect, basis.w, basis.h);
+    if (!dataUrl) throw new Error('Unable to crop the quick search area');
+  } catch (error) {
+    console.error('Unable to capture the G+Lens quick search area:', error);
+    return { ok: false, error: t('overlayCaptureError') };
+  }
+  const opened = await openAiQueryPopup(dataUrl, prompt);
+  return opened
+    ? { ok: true }
+    : { ok: false, error: t('overlayQueryError') };
 }
 
 async function finishPageQuery(tab, rawQuery) {
@@ -705,7 +850,8 @@ function buildAiConfig(job) {
   return {
     mode: 'ai',
     query: job.query,
-    dataUrl: job.dataUrl,
+    dataUrl: job.dataUrl || null,
+    hasScreenshot: Boolean(job.dataUrl),
     requestId: job.requestId,
     submitted: Boolean(job.submitted),
     fileName: AI_QUERY_FILE_NAME,
@@ -865,6 +1011,12 @@ async function releaseAiPaste(tabId, requestId) {
 async function fallbackAiToLens(tabId, requestId, reason) {
   const job = await takeAiJob(tabId, requestId);
   if (!job) return false;
+  if (!job.dataUrl) {
+    // Text-only quick searches have no screenshot to hand over to Lens. Keep the
+    // AI Mode popup open for the user to finish manually; do not open a viewer.
+    console.warn(`Google AI Mode failed (${reason}) for a no-screenshot quick search; nothing to fall back to.`);
+    return true;
+  }
   const settings = await readSettings();
   const popup = (await chrome.storage.session.get(POPUP_KEY))[POPUP_KEY];
   console.warn(`Google AI Mode failed (${reason}); falling back to Google Lens.`);
@@ -919,7 +1071,8 @@ async function handleFollowupResult(tabId, url) {
 }
 
 async function openAiQueryPopup(dataUrl, query) {
-  if (!dataUrl) return false;
+  if (typeof query !== 'string' || !query.trim()) return false;
+  const screenshot = typeof dataUrl === 'string' && dataUrl ? dataUrl : null;
   return withPopupStateLock(async () => {
     const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
     const lang = normalizeLang(chrome.i18n.getUILanguage());
@@ -1002,7 +1155,8 @@ async function openAiQueryPopup(dataUrl, query) {
       await saveAiJob(tabId, {
         requestId,
         query,
-        dataUrl,
+        dataUrl: screenshot,
+        hasScreenshot: Boolean(screenshot),
         lang,
         windowId,
         createdAt: Date.now(),

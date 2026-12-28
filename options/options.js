@@ -27,6 +27,9 @@ const pageQueryAi = document.getElementById('page-query-ai');
 const pageQueryLens = document.getElementById('page-query-lens');
 const pageQueryMode = document.getElementById('page-query-mode');
 const pageQueryHint = document.getElementById('page-query-hint');
+const groupQuickSearch = document.getElementById('group-quick-search');
+const quickSearchHint = document.getElementById('quick-search-hint');
+const editQuickSearch = document.getElementById('edit-quick-search');
 const groupShortcut = document.getElementById('group-shortcut');
 const shortcutKeys = document.getElementById('shortcut-keys');
 const changeShortcut = document.getElementById('change-shortcut');
@@ -54,6 +57,11 @@ async function init() {
 
   changeShortcut.addEventListener('click', () => {
     chrome.tabs.create({ url: SHORTCUTS_PAGE }).catch(() => {});
+  });
+  editQuickSearch.addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('quick-search/quick-search.html') }).catch((error) => {
+      console.error('Unable to open quick search settings:', error);
+    });
   });
   incognitoAccessButton.addEventListener('click', openIncognitoSettings);
 
@@ -106,6 +114,12 @@ function applyStaticText() {
     'optionsPageQueryHint',
     'Google AI Mode pastes the screenshot into an AI Mode page and asks your question there. Only the search bar is affected; box selection and image search keep using Google Lens. AI Mode always opens in a normal window.',
   );
+  groupQuickSearch.textContent = text('optionsQuickSearchGroup', 'Quick searches');
+  quickSearchHint.textContent = text(
+    'optionsQuickSearchHint',
+    'Put your frequently used prompts on the selection toolbar. Edit names, prompts and order, and choose whether to attach the page link or omit the screenshot.',
+  );
+  editQuickSearch.textContent = text('optionsQuickSearchEdit', 'Edit quick searches');
   groupShortcut.textContent = text('optionsShortcutGroup', 'Keyboard shortcut');
   changeShortcut.textContent = text('optionsShortcutChange', 'Change in browser');
   shortcutHint.textContent = text(

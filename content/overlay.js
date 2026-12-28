@@ -65,7 +65,70 @@
     .toolbar {
       position: absolute; top: 12px; right: 12px; display: flex;
       align-items: center; gap: 8px; z-index: 1;
+      max-width: calc(100vw - 24px);
     }
+    .quick-toolbar {
+      display: flex; align-items: center; gap: 8px;
+      flex: 0 1 auto; min-width: 0; pointer-events: auto;
+      overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+      padding: 2px; margin: -2px;
+    }
+    .quick-toolbar::-webkit-scrollbar { display: none; }
+    .quick-toolbar.is-hidden { display: none; }
+    .quick-edit, .quick-btn, .quick-active, .quick-cancel {
+      pointer-events: auto; -webkit-user-select: none; user-select: none;
+    }
+    .quick-edit {
+      flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+      box-sizing: border-box; width: 36px; height: 36px; padding: 0; margin: 0;
+      border: 1px solid rgba(60, 64, 67, .22); border-radius: 50%;
+      background: #fff; color: #202124;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, .24); cursor: pointer;
+    }
+    .quick-edit:hover { background: #f1f3f4; }
+    .quick-edit svg { display: block; width: 18px; height: 18px; }
+    .quick-btn {
+      flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+      box-sizing: border-box; height: 36px; max-width: 180px; padding: 0 14px; margin: 0;
+      border: 1px solid rgba(60, 64, 67, .22); border-radius: 20px;
+      background: #fff; color: #202124; box-shadow: 0 2px 6px rgba(0, 0, 0, .24);
+      font: inherit; font-size: 14px; font-weight: 500; line-height: 1;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+    }
+    .quick-btn:hover:not(:disabled) { background: #f1f3f4; }
+    .quick-btn:disabled { opacity: .6; cursor: default; }
+    .quick-edit:focus-visible, .quick-btn:focus-visible, .quick-cancel:focus-visible {
+      outline: 2px solid #1a73e8; outline-offset: 2px;
+    }
+    .quick-active {
+      position: absolute; left: 12px; top: 12px; z-index: 1;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .quick-active[hidden] { display: none; }
+    .quick-name {
+      display: inline-flex; align-items: center; box-sizing: border-box;
+      height: 36px; max-width: min(240px, calc(100vw - 160px)); padding: 0 16px;
+      border: 1px solid rgba(60, 64, 67, .22); border-radius: 20px;
+      background: #fff; color: #202124; box-shadow: 0 2px 6px rgba(0, 0, 0, .24);
+      font-size: 14px; font-weight: 500; line-height: 1;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .quick-hint {
+      display: inline-flex; align-items: center; box-sizing: border-box;
+      height: 24px; padding: 0 9px; border-radius: 12px;
+      background: rgba(32, 33, 36, .78); color: #fff;
+      font-size: 12px; line-height: 1; white-space: nowrap;
+      pointer-events: none; -webkit-user-select: none; user-select: none;
+    }
+    .quick-cancel {
+      flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+      box-sizing: border-box; width: 36px; height: 36px; padding: 0; margin: 0;
+      border: 1px solid rgba(60, 64, 67, .22); border-radius: 50%;
+      background: #fff; color: #202124; box-shadow: 0 2px 6px rgba(0, 0, 0, .24);
+      cursor: pointer;
+    }
+    .quick-cancel:hover { background: #f1f3f4; }
+    .quick-cancel svg { display: block; width: 16px; height: 16px; }
     .page-query {
       box-sizing: border-box; display: flex; align-items: center;
       width: min(320px, calc(100vw - 64px)); height: 36px;
@@ -97,9 +160,13 @@
     .close:focus-visible, .pdf-scroll-toggle:focus-visible {
       outline: 2px solid #fff; outline-offset: 2px;
     }
+    .page-query { flex: 0 1 320px; width: 320px; min-width: 120px; }
+    .toolbar > .close { flex: 0 0 auto; }
     :host([data-pdf-scroll-mode]) * { pointer-events: none !important; }
     :host([data-pdf-scroll-mode]) .close,
-    :host([data-pdf-scroll-mode]) .pdf-scroll-toggle {
+    :host([data-pdf-scroll-mode]) .pdf-scroll-toggle,
+    :host([data-pdf-scroll-mode]) .quick-toolbar,
+    :host([data-pdf-scroll-mode]) .quick-active {
       pointer-events: auto !important;
     }
     .status {
@@ -167,6 +234,60 @@
 
   const toolbar = document.createElement('div');
   toolbar.className = 'toolbar';
+
+  const QUICK_KEY = INIT.quickSearchKey || 'gplens:quickSearches';
+  let quickSearches = Array.isArray(INIT.quickSearches)
+    ? INIT.quickSearches
+        .filter((item) => item && typeof item.id === 'string' && typeof item.name === 'string')
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          noScreenshot: item.noScreenshot === true,
+          attachPageLink: item.attachPageLink === true,
+        }))
+    : [];
+  let quickArmed = null;
+  const quickBusy = new Set();
+  let quickFullPageBusy = false;
+
+  const quickToolbar = document.createElement('div');
+  quickToolbar.className = 'quick-toolbar';
+  quickToolbar.setAttribute('role', 'group');
+  quickToolbar.setAttribute('aria-label', INIT.messages?.quickEditor || 'Quick searches');
+
+  const quickEditBtn = document.createElement('button');
+  quickEditBtn.className = 'quick-edit';
+  quickEditBtn.type = 'button';
+  quickEditBtn.title = INIT.messages?.quickEditor || 'Edit quick searches';
+  quickEditBtn.setAttribute('aria-label', quickEditBtn.title);
+  quickEditBtn.innerHTML =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
+  const quickButtons = new Map();
+
+  function onQuickPanic(ev) {
+    if (ev.type === 'pointerdown') ev.stopPropagation();
+  }
+  function onQuickAction(ev) {
+    if (ev.type === 'click') ev.stopPropagation();
+  }
+  function appendQuickButton(item) {
+    const button = document.createElement('button');
+    button.className = 'quick-btn';
+    button.type = 'button';
+    button.dataset.quickId = item.id;
+    button.textContent = item.name;
+    button.title = item.name;
+    button.addEventListener('pointerdown', onQuickPanic, true);
+    button.addEventListener('click', () => onQuickClick(item.id), true);
+    quickButtons.set(item.id, button);
+    quickToolbar.appendChild(button);
+  }
+
+  quickEditBtn.addEventListener('pointerdown', onQuickPanic, true);
+  quickEditBtn.addEventListener('click', onQuickEditClick, true);
+  quickToolbar.appendChild(quickEditBtn);
+  for (const item of quickSearches) appendQuickButton(item);
+
   const queryForm = document.createElement('form');
   queryForm.className = 'page-query';
   queryForm.setAttribute('role', 'search');
@@ -182,8 +303,28 @@
   queryInput.placeholder = INIT.messages?.askPage || 'Ask about this page';
   queryInput.setAttribute('aria-label', queryInput.placeholder);
   queryForm.append(queryIcon, queryInput);
-  toolbar.append(queryForm, closeBtn);
+  toolbar.append(quickToolbar, queryForm, closeBtn);
   root.appendChild(toolbar);
+
+  const quickActive = document.createElement('div');
+  quickActive.className = 'quick-active';
+  quickActive.hidden = true;
+  const quickName = document.createElement('span');
+  quickName.className = 'quick-name';
+  const quickHint = document.createElement('span');
+  quickHint.className = 'quick-hint';
+  quickHint.textContent = INIT.messages?.quickEnter || 'Enter: full page';
+  const quickCancel = document.createElement('button');
+  quickCancel.className = 'quick-cancel';
+  quickCancel.type = 'button';
+  quickCancel.title = INIT.messages?.quickCancel || 'Cancel quick search';
+  quickCancel.setAttribute('aria-label', quickCancel.title);
+  quickCancel.innerHTML =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg>';
+  quickCancel.addEventListener('pointerdown', onQuickPanic, true);
+  quickCancel.addEventListener('click', onQuickCancelClick, true);
+  quickActive.append(quickName, quickCancel, quickHint);
+  root.appendChild(quickActive);
 
   const status = document.createElement('div');
   status.className = 'status';
@@ -236,6 +377,17 @@
     const w = clip.w;
     const h = clip.h;
     queryForm.classList.toggle('is-hidden', Boolean(drag));
+    const quickToolsHidden = Boolean(drag) || Boolean(quickArmed);
+    quickToolbar.classList.toggle('is-hidden', quickToolsHidden);
+    quickActive.hidden = !quickArmed;
+    if (quickArmed) quickName.textContent = quickArmed.name;
+    for (const item of quickSearches) {
+      const button = quickButtons.get(item.id);
+      if (!button) continue;
+      const busy = quickBusy.has(item.id);
+      button.disabled = busy;
+      button.setAttribute('aria-busy', busy ? 'true' : 'false');
+    }
     if (!rect) {
       box.style.display = 'none';
       shades[0].style.cssText = `left:0;top:0;width:${w}px;height:${h}px;`;
@@ -278,6 +430,8 @@
     if (
       ev.composedPath().includes(closeBtn) ||
       ev.composedPath().includes(queryForm) ||
+      ev.composedPath().includes(quickToolbar) ||
+      ev.composedPath().includes(quickActive) ||
       (pdfScrollBtn && ev.composedPath().includes(pdfScrollBtn))
     ) return;
     ev.preventDefault();
@@ -384,25 +538,182 @@
 
   function search() {
     if (closed || !rect) return;
-    const payload = {
-      type: 'gplens:selection',
-      rect: {
-        x: Math.round(rect.x),
-        y: Math.round(rect.y),
-        w: Math.round(rect.w),
-        h: Math.round(rect.h),
-      },
-      basis: { w: canvasSize.w, h: canvasSize.h },
-      scrollDuringSelection: allowScroll,
-    };
+    const payload = quickArmed
+      ? {
+          type: 'gplens:quick-search',
+          quickId: quickArmed.id,
+          rect: {
+            x: Math.round(rect.x),
+            y: Math.round(rect.y),
+            w: Math.round(rect.w),
+            h: Math.round(rect.h),
+          },
+          basis: { w: canvasSize.w, h: canvasSize.h },
+          scrollDuringSelection: allowScroll,
+        }
+      : {
+          type: 'gplens:selection',
+          rect: {
+            x: Math.round(rect.x),
+            y: Math.round(rect.y),
+            w: Math.round(rect.w),
+            h: Math.round(rect.h),
+          },
+          basis: { w: canvasSize.w, h: canvasSize.h },
+          scrollDuringSelection: allowScroll,
+        };
     chrome.runtime.sendMessage(payload, (response) => {
       const error = chrome.runtime.lastError;
       if (error || !response?.ok) {
         status.textContent =
-          response?.error || INIT.messages?.captureError || 'Unable to capture this area.';
+          response?.error ||
+          INIT.messages?.captureError ||
+          'Unable to capture this area.';
         status.style.display = 'block';
       }
     });
+  }
+
+  function showStatus(message) {
+    status.textContent = message;
+    status.style.display = 'block';
+  }
+
+  function syncQuickSearches(raw) {
+    if (Array.isArray(raw)) {
+      quickSearches = raw
+        .filter((item) => item && typeof item.id === 'string' && typeof item.name === 'string')
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          noScreenshot: item.noScreenshot === true,
+          attachPageLink: item.attachPageLink === true,
+        }));
+    } else {
+      // The editor always stores a list; a missing value means the defaults are restored.
+      quickSearches = [];
+      chrome.runtime.sendMessage({ type: 'gplens:quick-search-list' }, () => {
+        void chrome.runtime.lastError;
+      });
+    }
+    if (quickArmed) {
+      const current = quickSearches.find((item) => item.id === quickArmed.id);
+      if (!current || current.noScreenshot) {
+        quickArmed = null;
+        quickFullPageBusy = false;
+        clearSelectionForScroll();
+      } else if (current.name !== quickArmed.name) {
+        quickArmed = { id: current.id, name: current.name };
+      }
+    }
+    for (const [id, button] of quickButtons) {
+      button.remove();
+      quickButtons.delete(id);
+    }
+    for (const item of quickSearches) appendQuickButton(item);
+    render();
+  }
+
+  function onStorageChanged(changes, area) {
+    if (closed || area !== 'local' || !changes[QUICK_KEY]) return;
+    syncQuickSearches(changes[QUICK_KEY].newValue);
+  }
+
+  function onQuickEditClick(ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (closed) return;
+    chrome.runtime.sendMessage({ type: 'gplens:open-quick-search-editor' }, () => {
+      void chrome.runtime.lastError;
+    });
+  }
+
+  function disarmQuick() {
+    if (!quickArmed) return;
+    quickArmed = null;
+    quickFullPageBusy = false;
+    clearSelectionForScroll();
+    status.textContent = '';
+    status.style.display = 'none';
+    layout();
+    if (!closed) {
+      if (pdfScrollMode && pdfScrollBtn) pdfScrollBtn.focus({ preventScroll: true });
+      else queryInput.focus({ preventScroll: true });
+    }
+  }
+
+  function onQuickCancelClick(ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (closed) return;
+    disarmQuick();
+  }
+
+  function onQuickClick(quickId) {
+    if (closed) return;
+    const item = quickSearches.find((entry) => entry.id === quickId);
+    if (!item) return;
+    if (item.noScreenshot) {
+      if (quickBusy.has(quickId)) return;
+      quickBusy.add(quickId);
+      render();
+      status.style.display = 'none';
+      chrome.runtime.sendMessage({ type: 'gplens:quick-search', quickId, direct: true }, (response) => {
+        void chrome.runtime.lastError;
+        quickBusy.delete(quickId);
+        if (closed) return;
+        render();
+        if (!response?.ok) {
+          showStatus(response?.error || INIT.messages?.queryError || 'Unable to start the search.');
+        }
+      });
+      return;
+    }
+    clearSelectionForScroll();
+    status.textContent = '';
+    status.style.display = 'none';
+    quickArmed = { id: item.id, name: item.name };
+    quickFullPageBusy = false;
+    layout();
+    root.focus({ preventScroll: true });
+  }
+
+  function submitQuickFullPage() {
+    if (closed || quickFullPageBusy || drag || pdfScrollMode || !quickArmed) return;
+    const item = quickSearches.find((entry) => entry.id === quickArmed.id);
+    if (!item || item.noScreenshot) return;
+
+    quickFullPageBusy = true;
+    quickActive.setAttribute('aria-busy', 'true');
+    status.textContent = '';
+    status.style.display = 'none';
+    const settle = (response, runtimeError) => {
+      quickActive.removeAttribute('aria-busy');
+      if (closed) return;
+      if (runtimeError || !response?.ok) {
+        quickFullPageBusy = false;
+        showStatus(
+          response?.error ||
+          INIT.messages?.captureError ||
+          'Unable to capture this page.',
+        );
+      }
+      // After a successful handoff keep this armed session locked until it is
+      // cancelled or re-armed, so extra Enter presses cannot replace the AI job.
+    };
+    try {
+      chrome.runtime.sendMessage(
+        {
+          type: 'gplens:quick-search',
+          quickId: item.id,
+          fullPage: true,
+          scrollDuringSelection: allowScroll,
+        },
+        (response) => settle(response, chrome.runtime.lastError),
+      );
+    } catch (error) {
+      settle(null, error);
+    }
   }
 
   function onPageQuerySubmit(ev) {
@@ -427,6 +738,11 @@
     clearTimeout(resizeTimer);
     removeListeners();
     chrome.runtime.onMessage.removeListener(onHostMessage);
+    try {
+      chrome.storage.onChanged?.removeListener(onStorageChanged);
+    } catch {
+      /* storage events unavailable */
+    }
     host.remove();
     if (
       previouslyFocusedElement?.isConnected &&
@@ -443,6 +759,11 @@
 
   function onHostMessage(msg, _sender, respond) {
     if (!msg) return false;
+    if (msg.type === 'gplens:quick-search-list') {
+      if (!closed) syncQuickSearches(msg.items);
+      respond?.({ ok: true });
+      return false;
+    }
     if (msg.type === 'gplens:capture-hide') {
       if (!host.isConnected || closed) {
         respond?.({ ok: false });
@@ -471,6 +792,16 @@
       ev.stopPropagation();
       ev.stopImmediatePropagation();
       finish(true);
+      return;
+    }
+    if (ev.key === 'Enter' && quickArmed && !pdfScrollMode) {
+      if (ev.isComposing || ev.keyCode === 229) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      if (!ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey) {
+        submitQuickFullPage();
+      }
       return;
     }
     if (queryInput.matches(':focus')) return;
@@ -531,7 +862,7 @@
     host.style.removeProperty('pointer-events');
     pdfScrollBtn.textContent = INIT.messages?.pdfScroll || 'Scroll PDF';
     pdfScrollBtn.title = pdfScrollBtn.textContent;
-    root.focus({ preventScroll: true });
+    queryInput.focus({ preventScroll: true });
   }
 
   function onCloseClick(ev) {
@@ -580,8 +911,13 @@
 
   for (const [target, type, fn, opt] of listeners) target.addEventListener(type, fn, opt);
   chrome.runtime.onMessage.addListener(onHostMessage);
+  try {
+    chrome.storage.onChanged?.addListener(onStorageChanged);
+  } catch {
+    /* storage events unavailable */
+  }
   if (img) img.addEventListener('load', layout, { once: true });
   layout();
   if (img?.complete) layout();
-  root.focus({ preventScroll: true });
+  queryInput.focus({ preventScroll: true });
 })();

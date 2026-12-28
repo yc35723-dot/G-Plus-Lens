@@ -6,7 +6,7 @@ const root = resolve('.');
 const port = Number(process.env.GPLENS_PORT || 9511);
 
 const suites = [
-  ['unit tests', ['--test', 'test/settings.test.mjs', 'test/pdf-url.test.mjs', 'test/lens-query-url.test.mjs', 'test/lens-query-bootstrap.test.mjs']],
+  ['unit tests', ['--test', 'test/settings.test.mjs', 'test/pdf-url.test.mjs', 'test/lens-query-url.test.mjs', 'test/lens-query-bootstrap.test.mjs', 'test/quick-search.test.mjs']],
   ['crop @1x', ['tools/e2e-crop.mjs', '--scale', '1', '--port', String(port)]],
   ['crop @1.25x', ['tools/e2e-crop.mjs', '--scale', '1.25', '--port', String(port)]],
   ['crop @1.5x', ['tools/e2e-crop.mjs', '--scale', '1.5', '--port', String(port)]],
@@ -18,6 +18,7 @@ const suites = [
   ['popup close', ['tools/e2e-popup-close.mjs', '--port', String(port)]],
   ['page query', ['tools/e2e-page-query.mjs', '--port', String(port)]],
   ['AI Mode query', ['tools/e2e-ai-query.mjs', '--port', String(port)]],
+  ['quick search', ['tools/e2e-quick-search.mjs', '--port', String(port)]],
   ['lens upload', ['tools/e2e-lens.mjs', '--port', String(port)]],
 ];
 
